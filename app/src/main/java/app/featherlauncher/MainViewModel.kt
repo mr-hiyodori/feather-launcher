@@ -23,10 +23,13 @@ import app.featherlauncher.helper.isPackageInstalled
 import app.featherlauncher.helper.isPrivateSpaceLocked
 import app.featherlauncher.helper.loadAllApps
 import app.featherlauncher.helper.logFailure
+import app.featherlauncher.helper.WallpaperTextWatcher
 import app.featherlauncher.helper.showToast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Event-driven cached app repository.
@@ -49,6 +52,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val privateSpaceApps = MutableLiveData<List<AppModel>>(emptyList())
     val privateSpaceLocked = MutableLiveData<Boolean>(true)
     val privateSpaceAvailable = MutableLiveData<Boolean>(false)
+
+    /** Whether Home text should be dark on the current wallpaper; null means follow the theme. */
+    val wallpaperDarkText = MutableLiveData<Boolean?>(prefs.wallpaperDarkText)
+    private val wallpaperWatcher = WallpaperTextWatcher(appContext, ::setWallpaperDarkText)
+
+    init {
+        wallpaperWatcher.start()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { wallpaperWatcher.read() }?.let(::setWallpaperDarkText)
+        }
+    }
+
+    private fun setWallpaperDarkText(darkText: Boolean) {
+        if (wallpaperDarkText.value == darkText) return
+        prefs.wallpaperDarkText = darkText
+        wallpaperDarkText.value = darkText
+    }
+
+    override fun onCleared() {
+        wallpaperWatcher.stop()
+        super.onCleared()
+    }
 
     var isPrivateSpaceToggling = false
 

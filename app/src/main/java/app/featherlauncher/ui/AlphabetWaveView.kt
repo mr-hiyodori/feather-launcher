@@ -28,7 +28,7 @@ import kotlin.math.cos
  * Proportions grounded in ergonomic one-handed study:
  * - Compact lower-right thumb-zone rail (~21dp per letter, anchored in the natural thumb arc)
  *   so every letter from ★ to Z is reachable without shifting grip.
- * - Wide sweeping raised-cosine wave arc (~176dp radius, ~66dp peak leftward bow) keeping
+ * - Wide sweeping raised-cosine wave arc (~176dp radius, ~86dp peak leftward bow) keeping
  *   letters crisp and uniform while curving gracefully around the thumb.
  * - Soft translucent floating preview disc centered inside the concave wave pocket.
  * - Optional auto-hide at rest (invisible until touched, then fans smoothly into the wave).
@@ -66,17 +66,17 @@ class AlphabetWaveView @JvmOverloads constructor(
     private var sectionLetters: List<Char> = emptyList()
     private var entries: List<Char> = emptyList()
 
-    private val touchStripWidthPx = 44f.dpToPx()
-    private val restRightInsetPx = 15f.dpToPx()
-    private val maxWaveOffsetPx = 64f.dpToPx()
+    private val touchStripWidthPx = 56f.dpToPx()
+    private val restRightInsetPx = 32f.dpToPx()
+    private val maxWaveOffsetPx = 86f.dpToPx()
     private val waveRadiusPx = 172f.dpToPx()
     private val badgeRadiusPx = 22f.dpToPx()
-    private val badgeCenterFromRightPx = 112f.dpToPx()
+    private val badgeCenterFromRightPx = 156f.dpToPx()
     private val railTouchSlopPx = 20f.dpToPx()
     private val idealStepPx = 20.5f.dpToPx()
 
-    private val baseTextSizePx = spToPx(12f)
-    private val peakTextSizePx = spToPx(14f)
+    private val baseTextSizePx = spToPx(13.5f)
+    private val peakTextSizePx = spToPx(15f)
     private val badgeTextSizePx = spToPx(22f)
 
     private var primaryColor = Color.WHITE
@@ -118,15 +118,30 @@ class AlphabetWaveView @JvmOverloads constructor(
         refreshThemeColors()
     }
 
+    /** Home draws the letters on the wallpaper, so their color can differ from the theme. */
+    fun setLetterColor(color: Int) {
+        if (primaryColor == color) return
+        primaryColor = color
+        applyColors()
+        invalidate()
+    }
+
+    private fun applyColors() {
+        letterPaint.color = primaryColor
+        activeLetterPaint.color = primaryColor
+        // Niagara-style soft translucent circular disc without harsh outlines.
+        badgeBgPaint.color = withAlpha(primaryColor, 34)
+        badgeTextPaint.color = withAlpha(primaryColor, 220)
+    }
+
     fun refreshThemeColors() {
         primaryColor = context.getColorFromAttr(R.attr.primaryColor)
+        applyColors()
         animationsDisabled = context.isSystemAnimationsDisabled()
 
         // Fixed glyph sizes with zero blur shadow layers keep Skia's GPU glyph atlas 100% warm
         // (eliminating per-frame shadow mask allocations and GL mtrack growth while scrubbing).
-        letterPaint.color = primaryColor
         letterPaint.textSize = baseTextSizePx
-        activeLetterPaint.color = primaryColor
         activeLetterPaint.textSize = peakTextSizePx
 
         // Same font as the app names. Plain sans is too thin at this size, so use its medium weight.
@@ -137,9 +152,6 @@ class AlphabetWaveView @JvmOverloads constructor(
         activeLetterPaint.typeface = Typeface.create(font, Typeface.BOLD)
         badgeTextPaint.typeface = Typeface.create(railFont, Typeface.BOLD)
 
-        // Niagara-style soft translucent circular disc without harsh outlines.
-        badgeBgPaint.color = withAlpha(primaryColor, 34)
-        badgeTextPaint.color = withAlpha(primaryColor, 220)
         invalidate()
     }
 

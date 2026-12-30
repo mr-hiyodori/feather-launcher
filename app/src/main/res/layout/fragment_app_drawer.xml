@@ -37,14 +37,14 @@
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingEnd="40dp"
+            android:paddingEnd="56dp"
             android:paddingBottom="56dp"
             android:scrollbars="none" />
     </LinearLayout>
 
     <app.featherlauncher.ui.AlphabetWaveView
         android:id="@+id/alphabetWave"
-        android:layout_width="148dp"
+        android:layout_width="190dp"
         android:layout_height="match_parent"
         android:layout_gravity="end" />
 

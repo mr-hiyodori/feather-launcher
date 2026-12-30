@@ -81,7 +81,7 @@ class AlphabetIndexTest {
     }
 
     @Test
-    fun `itemsForLetter isolates only the active section for scrub focus mode`() {
+    fun `rangeForLetter covers only that letter's section`() {
         val apps = listOf("1Password", "Anki", "Aurora", "Camera", "Maps")
         val indexed = AlphabetIndex.indexSorted(
             entries = apps,
@@ -89,9 +89,9 @@ class AlphabetIndexTest {
             labelOf = { it },
             createHeader = { "HDR:$it" },
         )
-        assertEquals(listOf("HDR:A", "Anki", "Aurora"), AlphabetIndex.itemsForLetter(indexed, 'A'))
-        assertEquals(listOf("HDR:M", "Maps"), AlphabetIndex.itemsForLetter(indexed, 'M'))
-        assertTrue(AlphabetIndex.itemsForLetter(indexed, 'Z').isEmpty())
+        assertEquals(listOf("HDR:A", "Anki", "Aurora"), indexed.items.slice(AlphabetIndex.rangeForLetter(indexed, 'A')))
+        assertEquals(listOf("HDR:M", "Maps"), indexed.items.slice(AlphabetIndex.rangeForLetter(indexed, 'M')))
+        assertTrue(AlphabetIndex.rangeForLetter(indexed, 'Z').isEmpty())
     }
 
     @Test
@@ -109,6 +109,7 @@ class AlphabetIndexTest {
         )
         assertEquals(1, withPrivate.items.size)
         assertTrue(withPrivate.items[0] is AppModel.PrivateSpaceHeader)
+        assertTrue(AlphabetIndex.rangeForLetter(withPrivate, 'A').isEmpty())
     }
 
     private fun index(sorted: List<String>) =
@@ -120,8 +121,8 @@ class AlphabetIndexTest {
 
         assertEquals(listOf('#', 'A', 'Z'), indexed.letters)
         assertEquals(1, indexed.items.count { it == "HDR:#" })
-        assertEquals(listOf("HDR:#", "1Password", "Телеграм", "カメラ"), AlphabetIndex.itemsForLetter(indexed, '#'))
-        assertEquals(listOf("HDR:Z", "Zoom"), AlphabetIndex.itemsForLetter(indexed, 'Z'))
+        assertEquals(listOf("HDR:#", "1Password", "Телеграм", "カメラ"), indexed.items.slice(AlphabetIndex.rangeForLetter(indexed, '#')))
+        assertEquals(listOf("HDR:Z", "Zoom"), indexed.items.slice(AlphabetIndex.rangeForLetter(indexed, 'Z')))
     }
 
     @Test
@@ -130,6 +131,6 @@ class AlphabetIndexTest {
         val indexed = index(listOf("Anki", "Zoom", "Åhlens"))
 
         assertEquals(listOf('A', 'Z'), indexed.letters)
-        assertEquals(listOf("HDR:A", "Anki", "Åhlens"), AlphabetIndex.itemsForLetter(indexed, 'A'))
+        assertEquals(listOf("HDR:A", "Anki", "Åhlens"), indexed.items.slice(AlphabetIndex.rangeForLetter(indexed, 'A')))
     }
 }

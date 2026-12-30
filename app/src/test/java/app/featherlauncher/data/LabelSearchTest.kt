@@ -22,6 +22,12 @@ class LabelSearchTest {
     }
 
     @Test
+    fun `names starting with the query come first, then words, then the rest`() {
+        val apps = LabelSearch(listOf("Block Blast!", "Chrome", "Google Chat", "Clock")) { it }
+        assertEquals(listOf("Chrome", "Clock", "Google Chat", "Block Blast!"), apps.matches("c"))
+    }
+
+    @Test
     fun `a query of only separators does not match everything`() {
         assertEquals(listOf("F-Droid"), search.matches("-"))
     }

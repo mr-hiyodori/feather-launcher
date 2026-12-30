@@ -98,6 +98,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(HIDE_SET_DEFAULT_LAUNCHER, false)
         set(value) = prefs.edit { putBoolean(HIDE_SET_DEFAULT_LAUNCHER, value) }
 
+    /** Last known answer to "is dark text readable on this wallpaper?"; null until it is known. */
+    var wallpaperDarkText: Boolean?
+        get() = if (prefs.contains(WALLPAPER_DARK_TEXT)) prefs.getBoolean(WALLPAPER_DARK_TEXT, false) else null
+        set(value) = prefs.edit { if (value == null) remove(WALLPAPER_DARK_TEXT) else putBoolean(WALLPAPER_DARK_TEXT, value) }
+
     var hiddenApps: Set<String>
         get() = prefs.getStringSet(HIDDEN_APPS, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit { putStringSet(HIDDEN_APPS, HashSet(value)) }
@@ -303,6 +308,7 @@ class Prefs(context: Context) {
         private const val SHOW_APP_ICONS_HOME = "SHOW_APP_ICONS_HOME"
         private const val SHOW_APP_ICONS_DRAWER = "SHOW_APP_ICONS_DRAWER"
         private const val HIDE_SET_DEFAULT_LAUNCHER = "HIDE_SET_DEFAULT_LAUNCHER"
+        private const val WALLPAPER_DARK_TEXT = "WALLPAPER_DARK_TEXT"
 
         private const val APP_NAME_SWIPE_LEFT = "APP_NAME_SWIPE_LEFT"
         private const val APP_NAME_SWIPE_RIGHT = "APP_NAME_SWIPE_RIGHT"

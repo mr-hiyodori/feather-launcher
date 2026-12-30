@@ -92,24 +92,13 @@ object AlphabetIndex {
         return result.letterToPosition[result.letters.last()]
     }
 
-    /**
-     * Returns only the slice belonging to [letter] (including its header if present)
-     * for Niagara-style isolated focus while actively scrubbing the alphabet wave.
-     */
-    fun <T> itemsForLetter(result: Indexed<T>, letter: Char): List<T> {
-        val start = result.letterToPosition[letter] ?: return emptyList()
-        val idx = result.letters.indexOf(letter)
-        val end = if (idx >= 0 && idx + 1 < result.letters.size) {
-            result.letterToPosition[result.letters[idx + 1]] ?: result.items.size
-        } else {
-            // Stop before trailing PrivateSpaceHeader if present.
-            val privIdx = result.items.indexOfFirst { it is AppModel.PrivateSpaceHeader }
-            if (privIdx in start until result.items.size) privIdx else result.items.size
-        }
-        return if (start in 0 until end && end <= result.items.size) {
-            result.items.subList(start, end)
-        } else {
-            emptyList()
-        }
+    /** The adapter positions of [letter]'s section, header included; empty if it has no apps. */
+    fun <T> rangeForLetter(result: Indexed<T>, letter: Char): IntRange {
+        val start = result.letterToPosition[letter] ?: return IntRange.EMPTY
+        val next = result.letters.getOrNull(result.letters.indexOf(letter) + 1)
+        val end = next?.let(result.letterToPosition::get)
+            ?: result.items.indexOfFirst { it is AppModel.PrivateSpaceHeader }.takeIf { it >= start }
+            ?: result.items.size
+        return start until end
     }
 }

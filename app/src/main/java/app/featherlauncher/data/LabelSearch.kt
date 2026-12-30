@@ -10,14 +10,24 @@ class LabelSearch<T>(private val items: List<T>, private val labelOf: (T) -> Str
 
     private val keys: List<String> by lazy(LazyThreadSafetyMode.NONE) { items.map { normalize(labelOf(it)) } }
 
+    /** Names starting with [query] first, then names with a word starting with it, then the rest. */
     fun matches(query: CharSequence): List<T> {
         val plain = query.trim()
         if (plain.isEmpty()) return items
         val normalized = normalize(plain)
-        return items.filterIndexed { i, item ->
-            labelOf(item).contains(plain, ignoreCase = true) ||
-                (normalized.isNotEmpty() && keys[i].contains(normalized, ignoreCase = true))
-        }
+        return items.indices
+            .filter { i ->
+                labelOf(items[i]).contains(plain, ignoreCase = true) ||
+                    (normalized.isNotEmpty() && keys[i].contains(normalized, ignoreCase = true))
+            }
+            .sortedBy { i ->
+                when {
+                    normalized.isNotEmpty() && keys[i].startsWith(normalized, ignoreCase = true) -> 0
+                    labelOf(items[i]).split(' ').any { it.startsWith(plain, ignoreCase = true) } -> 1
+                    else -> 2
+                }
+            }
+            .map(items::get)
     }
 
     private companion object {

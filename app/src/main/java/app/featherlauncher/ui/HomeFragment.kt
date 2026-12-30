@@ -1,6 +1,7 @@
 package app.featherlauncher.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.BatteryManager
 import android.os.Bundle
 import android.text.Spannable
@@ -13,6 +14,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.widget.SearchView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.activityViewModels
@@ -59,12 +62,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private lateinit var favorites: HomeFavorites
     private lateinit var drawerAdapter: AppDrawerAdapter
     private lateinit var layoutManager: LinearLayoutManager
+    private lateinit var sectionFocus: SectionFocus
     private var searchTextView: TextView? = null
     private var cachedIsCjkKeyboard: Boolean? = null
 
     private var drawerOpen = false
     private var searchVisible = false
     private var isScrubbing = false
+    private var indexOutdated = false
     private var drawerFlag = Constants.FLAG_LAUNCH_APP
     private var drawerCanRename = false
 
@@ -116,7 +121,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     /** Settings covers Home without pausing it, so coming back arrives here and not in onResume. */
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        if (!hidden && _binding != null) applySettings()
+        if (_binding == null) return
+        if (hidden) applyWallpaperColors() else applySettings()
     }
 
     private fun applySettings() {
@@ -153,7 +159,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         if (_binding == null) return
         drawerOpen = false
         drawerAdapter.closeOpenRow()
-        isScrubbing = false
+        endScrub()
         searchVisible = false
         drawerFlag = Constants.FLAG_LAUNCH_APP
         drawerCanRename = false
@@ -164,8 +170,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.searchBarContainer.visibility = View.GONE
         binding.drawerRename.visibility = View.GONE
         binding.btnDrawerSearch.visibility = View.VISIBLE
-        applyRecyclerPadding(scrubFocus = false)
-        drawerAdapter.setIndexedList(currentIndex.items)
+        applyRecyclerPadding()
         binding.drawerContainer.visibility = View.GONE
         binding.homeContainer.visibility = View.VISIBLE
         updateAlphabetBarVisibility()
@@ -198,10 +203,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             searchVisible = false
             binding.drawerSearch.hideKeyboard()
         } else {
-            isScrubbing = false
-            applyRecyclerPadding(scrubFocus = false)
-            drawerAdapter.setIndexedList(currentIndex.items)
-            layoutManager.scrollToPositionWithOffset(0, 0)
+            endScrub()
             cachedIsCjkKeyboard = null
             val openSearch = (flag != Constants.FLAG_LAUNCH_APP) || (!wasOpen && prefs.autoShowKeyboard)
             if (openSearch) {
@@ -211,6 +213,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 binding.btnDrawerSearch.visibility = View.VISIBLE
                 searchVisible = false
             }
+            applyRecyclerPadding()
+            drawerAdapter.showAll { if (_binding != null) layoutManager.scrollToPositionWithOffset(0, 0) }
         }
     }
 
@@ -218,7 +222,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         searchVisible = true
         binding.searchBarContainer.visibility = View.VISIBLE
         binding.btnDrawerSearch.visibility = View.GONE
-        applyRecyclerPadding(scrubFocus = false)
+        applyRecyclerPadding()
+        layoutManager.scrollToPositionWithOffset(0, 0)
         if (openKeyboard) binding.drawerSearch.showKeyboard(true)
     }
 
@@ -231,20 +236,24 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.searchBarContainer.visibility = View.GONE
         binding.drawerRename.visibility = View.GONE
         binding.btnDrawerSearch.visibility = View.VISIBLE
-        applyRecyclerPadding(scrubFocus = false)
-        drawerAdapter.setIndexedList(currentIndex.items)
+        applyRecyclerPadding()
+        layoutManager.scrollToPositionWithOffset(0, 0)
     }
 
     private var lastAppliedTopPad = -1
     private var lastAppliedEndPad = -1
 
-    private fun applyRecyclerPadding(scrubFocus: Boolean) {
+    /**
+     * Every letter lands on the same line, about a third down where the thumb reaches, even the first one.
+     * The line must not depend on scrubbing, or the list would jump when the finger lifts.
+     */
+    private fun applyRecyclerPadding() {
         if (_binding == null) return
         val topPad = when {
-            scrubFocus -> (binding.root.height * 0.27f).toInt().coerceAtLeast(160.dpToPx()) - 36.dpToPx()
-            else -> 8.dpToPx()
+            searchVisible -> 8.dpToPx()
+            else -> (binding.root.height * 0.28f).toInt().coerceAtLeast(160.dpToPx()) - 36.dpToPx()
         }
-        val endPad = if (prefs.alphabetBarMode != Constants.AlphabetBar.OFF) 40.dpToPx() else 0
+        val endPad = if (prefs.alphabetBarMode != Constants.AlphabetBar.OFF) 56.dpToPx() else 0
         if (topPad == lastAppliedTopPad && endPad == lastAppliedEndPad) return
         lastAppliedTopPad = topPad
         lastAppliedEndPad = endPad
@@ -296,11 +305,17 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 }
                 return range
             }
+
+            override fun onLayoutCompleted(state: RecyclerView.State?) {
+                super.onLayoutCompleted(state)
+                sectionFocus.apply()
+            }
         }.apply {
             isItemPrefetchEnabled = true
             initialPrefetchItemCount = 14
         }
 
+        sectionFocus = SectionFocus(binding.drawerRecycler)
         binding.drawerRecycler.apply {
             layoutManager = this@HomeFragment.layoutManager
             adapter = drawerAdapter
@@ -326,7 +341,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
 
             override fun onQueryTextChange(newText: String): Boolean {
-                launchIfOnlyMatch(newText, drawerAdapter.filter(newText))
+                val matches = drawerAdapter.filter(newText) {
+                    // Without this the list keeps its old place and the best matches end up above the screen.
+                    if (_binding != null && searchVisible) layoutManager.scrollToPositionWithOffset(0, 0)
+                }
+                launchIfOnlyMatch(newText, matches)
                 binding.drawerRename.visibility =
                     if (drawerCanRename && newText.isNotBlank()) View.VISIBLE else View.GONE
                 return true
@@ -366,19 +385,21 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.alphabetWave.showHomeAnchor = true
         binding.alphabetWave.listener = object : AlphabetWaveView.Listener {
             override fun onScrubStart(letter: Char) {
-                isScrubbing = true
+                drawerAdapter.closeOpenRow()
                 if (letter != AlphabetIndex.HOME_SYMBOL && !drawerOpen) {
                     openDrawer(flag = Constants.FLAG_LAUNCH_APP, fromScrub = true)
                 }
             }
 
             override fun onLetterSelected(letter: Char) {
+                isScrubbing = true
                 if (letter == AlphabetIndex.HOME_SYMBOL) {
                     if (drawerOpen) {
                         drawerOpen = false
                         binding.drawerSearch.hideKeyboard()
                         binding.drawerContainer.visibility = View.GONE
                         binding.homeContainer.visibility = View.VISIBLE
+                        applyWallpaperColors()
                     }
                     return // The finger is still down; onScrubEnd finishes the reset.
                 }
@@ -393,30 +414,31 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 if (!binding.drawerSearch.query.isNullOrEmpty()) {
                     binding.drawerSearch.setQuery("", false)
                 }
-                // Niagara-style isolated letter focus while scrubbing: zero distraction, centered in thumb zone.
-                val slice = AlphabetIndex.itemsForLetter(currentIndex, letter)
-                applyRecyclerPadding(scrubFocus = true)
-                drawerAdapter.setIndexedList(slice)
-                layoutManager.scrollToPositionWithOffset(0, 0)
+                applyRecyclerPadding()
+                val section = AlphabetIndex.rangeForLetter(currentIndex, letter)
+                if (section.isEmpty()) return
+                sectionFocus.show(section)
+                drawerAdapter.showAll {
+                    if (_binding != null) layoutManager.scrollToPositionWithOffset(section.first, 0)
+                }
             }
 
             override fun onScrubEnd(letter: Char?) {
-                isScrubbing = false
                 if (letter == null || letter == AlphabetIndex.HOME_SYMBOL) {
                     showHome()
                     return
                 }
-                // On finger lift, seamlessly restore full scrollable A–Z list anchored cleanly at the scrubbed letter.
+                // The section already rests in the full list; only its neighbours need to come back.
                 binding.btnDrawerSearch.visibility = View.VISIBLE
-                applyRecyclerPadding(scrubFocus = false)
-                val pos = AlphabetIndex.resolvePosition(currentIndex, letter) ?: 0
-                drawerAdapter.setIndexedList(currentIndex.items) {
-                    if (_binding != null && drawerOpen && !isScrubbing) {
-                        layoutManager.scrollToPositionWithOffset(pos, 56.dpToPx())
-                    }
-                }
+                endScrub()
             }
         }
+    }
+
+    private fun endScrub() {
+        isScrubbing = false
+        sectionFocus.clear()
+        if (indexOutdated) rebuildDrawerIndex()
     }
 
     private fun updateAlphabetBarVisibility() {
@@ -431,10 +453,43 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.alphabetWave.isVisible = showView
         binding.alphabetWave.autoHideAtRest = (mode == Constants.AlphabetBar.AUTO_HIDE && !drawerOpen)
         binding.alphabetWave.hapticEnabled = prefs.hapticFeedback
-        applyRecyclerPadding(scrubFocus = isScrubbing)
+        applyRecyclerPadding()
+        applyWallpaperColors()
+    }
+
+    /**
+     * Home text sits straight on the wallpaper, so the wallpaper decides if it is dark or light.
+     * The drawer and Settings have their own background and keep the theme's color.
+     */
+    private fun applyWallpaperColors() {
+        val context = requireContext()
+        val themeDarkText = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=
+            Configuration.UI_MODE_NIGHT_YES
+        val homeDarkText = viewModel.wallpaperDarkText.value ?: themeDarkText
+        val text = context.getColor(if (homeDarkText) R.color.black else R.color.white)
+        val shadow = context.getColor(if (homeDarkText) R.color.blackInverseTrans50 else R.color.whiteInverseTrans50)
+
+        (homeAppViews + listOf(binding.clock, binding.date, binding.firstRunTips, binding.setDefaultLauncher)).forEach {
+            it.setTextColor(text)
+            it.setHintTextColor(ColorUtils.setAlphaComponent(text, 0x80))
+            it.setShadowLayer(3f, 0f, 1f, shadow)
+        }
+        binding.date.setTextColor(ColorUtils.setAlphaComponent(text, 0xCC))
+
+        val onWallpaper = !drawerOpen && !isHidden
+        val barDark = if (onWallpaper) homeDarkText else themeDarkText
+        binding.alphabetWave.setLetterColor(context.getColor(if (barDark) R.color.black else R.color.white))
+        val window = requireActivity().window
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = barDark
+            isAppearanceLightNavigationBars = barDark
+        }
     }
 
     private fun rebuildDrawerIndex() {
+        // Letters and rows must not change under a moving finger; endScrub() catches up.
+        indexOutdated = isScrubbing
+        if (isScrubbing) return
         currentIndex = AlphabetIndex.build(
             apps = currentApps,
             includeSectionHeaders = prefs.showSectionHeaders,
@@ -443,9 +498,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             privateSpaceApps = currentPrivateApps,
         )
         binding.alphabetWave.setLetters(currentIndex.letters)
-        if (!isScrubbing) {
-            drawerAdapter.setIndexedList(currentIndex.items, binding.drawerSearch.query)
-        }
+        drawerAdapter.setIndexedList(currentIndex.items, binding.drawerSearch.query)
         updateAlphabetBarVisibility()
     }
 
@@ -479,6 +532,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             if (binding.firstRunTips.isVisible) return@observe
             binding.setDefaultLauncher.isVisible = !isDefault && !prefs.hideSetDefaultLauncher
         }
+        viewModel.wallpaperDarkText.observe(viewLifecycleOwner) { applyWallpaperColors() }
         viewModel.homeAppAlignment.observe(viewLifecycleOwner) { gravity ->
             setHomeAlignment(gravity)
         }

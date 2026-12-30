@@ -118,7 +118,9 @@ class AppDrawerFragment : BaseFragment() {
             }
 
             override fun onQueryTextChange(newText: String): Boolean {
-                adapter.filter(newText)
+                adapter.filter(newText) {
+                    if (_binding != null && newText.isNotEmpty()) linearLayoutManager.scrollToPositionWithOffset(0, 0)
+                }
                 return true
             }
         })
@@ -134,7 +136,9 @@ class AppDrawerFragment : BaseFragment() {
                 // Letters point into the full list, so leave any search first.
                 if (!binding.search.query.isNullOrEmpty()) binding.search.setQuery("", false)
                 val pos = AlphabetIndex.resolvePosition(currentIndex, letter) ?: return
-                linearLayoutManager.scrollToPositionWithOffset(pos, 10.dpToPx())
+                adapter.showAll {
+                    if (_binding != null) linearLayoutManager.scrollToPositionWithOffset(pos, 10.dpToPx())
+                }
             }
 
             override fun onScrubEnd(letter: Char?) = Unit

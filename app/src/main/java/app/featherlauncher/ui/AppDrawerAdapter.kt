@@ -154,17 +154,20 @@ class AppDrawerAdapter(
     }
 
     /** Replaces the list. A search in progress is re-applied, but never launches an app by itself. */
-    fun setIndexedList(items: List<AppModel>, query: CharSequence? = null, onShown: (() -> Unit)? = null) {
+    fun setIndexedList(items: List<AppModel>, query: CharSequence? = null) {
         fullIndexedList = items
         val apps = items.filter { it is AppModel.App || it is AppModel.PinnedShortcut }
         search = LabelSearch(apps) { it.appLabel }
-        submitList(resultsFor(query)) { onShown?.invoke() }
+        submitList(resultsFor(query))
     }
 
+    /** Leaves any search, then calls [onShown] with the full list in place (at once if it already is). */
+    fun showAll(onShown: () -> Unit) = submitList(fullIndexedList, onShown)
+
     /** Shows the matches for [query] and returns them, so callers never act on an older result. */
-    fun filter(query: CharSequence?): List<AppModel> {
+    fun filter(query: CharSequence?, onShown: () -> Unit): List<AppModel> {
         closeOpenRow()
-        return resultsFor(query).also { submitList(it) }
+        return resultsFor(query).also { submitList(it, onShown) }
     }
 
     fun launchFirstMatch(query: CharSequence?): Boolean {
