@@ -74,6 +74,14 @@ class AppDrawerAdapter(
         flag = newFlag
     }
 
+    /** The row showing its menu or rename box; only one is open at a time. */
+    private var openRow: AppViewHolder? = null
+
+    fun closeOpenRow() {
+        openRow?.closePanels()
+        openRow = null
+    }
+
     fun updateLabelGravity(gravity: Int) {
         if (appLabelGravity == gravity) return
         appLabelGravity = gravity
@@ -126,6 +134,10 @@ class AppDrawerAdapter(
                     iconScope = iconScope,
                     myUserHandle = myUserHandle,
                     appModel = item,
+                    onPanelOpened = {
+                        if (openRow !== holder) closeOpenRow()
+                        openRow = holder
+                    },
                     clickListener = appClickListener,
                     appDeleteListener = appDeleteListener,
                     appInfoListener = appInfoListener,
@@ -150,7 +162,10 @@ class AppDrawerAdapter(
     }
 
     /** Shows the matches for [query] and returns them, so callers never act on an older result. */
-    fun filter(query: CharSequence?): List<AppModel> = resultsFor(query).also { submitList(it) }
+    fun filter(query: CharSequence?): List<AppModel> {
+        closeOpenRow()
+        return resultsFor(query).also { submitList(it) }
+    }
 
     fun launchFirstMatch(query: CharSequence?): Boolean {
         val first = search.matches(query ?: "").firstOrNull() ?: return false
@@ -192,6 +207,15 @@ class AppDrawerAdapter(
         private var boundIconKey: String? = null
         private var activeTextWatcher: TextWatcher? = null
 
+        fun closePanels() = with(binding) {
+            if (appHideLayout.isVisible || renameLayout.isVisible) {
+                appHideLayout.visibility = View.GONE
+                renameLayout.visibility = View.GONE
+                appTitle.visibility = View.VISIBLE
+                if (appIcon.visibility == View.INVISIBLE) appIcon.visibility = View.VISIBLE
+            }
+        }
+
         fun cancelIconLoad() {
             iconJob?.cancel()
             iconJob = null
@@ -206,6 +230,7 @@ class AppDrawerAdapter(
             iconScope: CoroutineScope,
             myUserHandle: UserHandle,
             appModel: AppModel,
+            onPanelOpened: () -> Unit,
             clickListener: (AppModel) -> Unit,
             appDeleteListener: (AppModel) -> Unit,
             appInfoListener: (AppModel) -> Unit,
@@ -266,6 +291,7 @@ class AppDrawerAdapter(
 
             appRow.setOnLongClickListener {
                 if (appModel.appPackage.isNotEmpty()) {
+                    onPanelOpened()
                     appDelete.alpha = if (
                         appModel is AppModel.PinnedShortcut || !root.context.isSystemApp(appModel.appPackage, user)
                     ) 1.0f else 0.5f

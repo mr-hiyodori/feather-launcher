@@ -435,6 +435,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun populateBoldFont() {
         binding.boldFont.text = getString(if (prefs.boldFont) R.string.on else R.string.off)
+        // Android ships only one regular weight of its monospace and serif fonts.
+        binding.boldFontRow.isVisible = prefs.fontFamily in setOf(Constants.Font.SANS, Constants.Font.SANS_LIGHT)
     }
 
     private fun populateTextSize() {

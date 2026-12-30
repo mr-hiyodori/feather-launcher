@@ -36,6 +36,7 @@
         <item name="primaryShadeColor">@color/whiteInverseTrans10</item>
         <item name="primaryShadeDarkColor">@color/whiteInverseTrans25</item>
         <item name="drawerScrimColor">@color/drawerScrimDark</item>
+        <item name="surfaceColor">@color/surfaceDark</item>
         <item name="settingsBgColor">@color/settingsBgDark</item>
         <item name="dialogShadeColor">@color/whiteInverseTrans80</item>
 

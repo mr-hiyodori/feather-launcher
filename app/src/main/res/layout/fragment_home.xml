@@ -29,7 +29,7 @@
                 style="@style/TextDefault"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif"
+                android:fontFamily="?attr/mainFontFamily"
                 android:format12Hour="h:mm"
                 android:textSize="54sp"
                 tools:text="11:40" />
@@ -40,7 +40,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:fontFamily="sans-serif"
+                android:fontFamily="?attr/mainFontFamily"
                 android:paddingHorizontal="2dp"
                 android:textColor="?attr/primaryColorTrans80"
                 android:textSize="16sp"
@@ -68,7 +68,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="1"
                 android:visibility="gone"
                 tools:visibility="visible" />
@@ -83,7 +83,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="2"
                 android:visibility="gone"
                 tools:visibility="visible" />
@@ -98,7 +98,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="3"
                 android:visibility="gone"
                 tools:visibility="visible" />
@@ -113,7 +113,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="4"
                 android:visibility="gone"
                 tools:visibility="visible" />
@@ -128,7 +128,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="5"
                 android:visibility="gone"
                 tools:visibility="visible" />
@@ -143,7 +143,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="6"
                 android:visibility="gone" />
 
@@ -157,7 +157,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="7"
                 android:visibility="gone" />
 
@@ -171,7 +171,7 @@
                 android:gravity="center_vertical"
                 android:hint="@string/app"
                 android:maxLines="1"
-                android:paddingVertical="11dp"
+                android:paddingVertical="10dp"
                 android:tag="8"
                 android:visibility="gone" />
         </LinearLayout>
@@ -215,17 +215,19 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingTop="36dp">
 
             <LinearLayout
                 android:id="@+id/searchBarContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="42dp"
+                android:layout_marginTop="6dp"
                 android:layout_marginEnd="40dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="16dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="6dp"
                 android:visibility="gone">
 
@@ -263,10 +265,8 @@
                 android:layout_weight="1"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:fadingEdgeLength="44dp"
-                android:paddingTop="44dp"
+                android:paddingTop="8dp"
                 android:paddingBottom="96dp"
-                android:requiresFadingEdge="vertical"
                 android:scrollbars="none" />
         </LinearLayout>
 

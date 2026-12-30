@@ -17,8 +17,8 @@
             android:id="@+id/search"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="12dp"
-            android:layout_marginEnd="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="56dp"
             android:layout_marginBottom="8dp"
             android:imeOptions="actionSearch"
             android:paddingHorizontal="4dp"
@@ -37,10 +37,8 @@
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:fadingEdgeLength="24dp"
-            android:paddingEnd="36dp"
+            android:paddingEnd="40dp"
             android:paddingBottom="56dp"
-            android:requiresFadingEdge="vertical"
             android:scrollbars="none" />
     </LinearLayout>
 

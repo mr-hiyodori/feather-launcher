@@ -85,13 +85,11 @@ class AlphabetWaveView @JvmOverloads constructor(
     private val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = baseTextSizePx
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private val activeLetterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = peakTextSizePx
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
 
     private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -101,7 +99,6 @@ class AlphabetWaveView @JvmOverloads constructor(
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = badgeTextSizePx
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
 
     private val textBounds = Rect()
@@ -131,6 +128,14 @@ class AlphabetWaveView @JvmOverloads constructor(
         letterPaint.textSize = baseTextSizePx
         activeLetterPaint.color = primaryColor
         activeLetterPaint.textSize = peakTextSizePx
+
+        // Same font as the app names. Plain sans is too thin at this size, so use its medium weight.
+        val font = TypedValue().also { context.theme.resolveAttribute(R.attr.mainFontFamily, it, true) }
+            .string?.toString() ?: "sans-serif"
+        val railFont = if (font.startsWith("sans-serif")) "sans-serif-medium" else font
+        letterPaint.typeface = Typeface.create(railFont, Typeface.NORMAL)
+        activeLetterPaint.typeface = Typeface.create(font, Typeface.BOLD)
+        badgeTextPaint.typeface = Typeface.create(railFont, Typeface.BOLD)
 
         // Niagara-style soft translucent circular disc without harsh outlines.
         badgeBgPaint.color = withAlpha(primaryColor, 34)

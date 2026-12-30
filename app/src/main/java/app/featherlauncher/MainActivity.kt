@@ -121,13 +121,10 @@ class MainActivity : AppCompatActivity() {
         val styleRes = when (prefs.fontFamily) {
             Constants.Font.MONOSPACE -> R.style.FontOverlayMonospace
             Constants.Font.SERIF -> R.style.FontOverlaySerif
-            Constants.Font.SANS -> R.style.FontOverlaySans
-            else -> R.style.FontOverlaySansLight
+            Constants.Font.SANS -> if (prefs.boldFont) R.style.FontOverlaySansMedium else R.style.FontOverlaySans
+            else -> if (prefs.boldFont) R.style.FontOverlaySans else R.style.FontOverlaySansLight
         }
         theme.applyStyle(styleRes, true)
-        if (prefs.fontFamily == Constants.Font.SANS_LIGHT && prefs.boldFont) {
-            theme.applyStyle(R.style.FontOverlaySans, true)
-        }
     }
 
     fun openSettings() {

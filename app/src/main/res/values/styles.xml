@@ -36,6 +36,7 @@
         <item name="primaryShadeColor">@color/blackInverseTrans10</item>
         <item name="primaryShadeDarkColor">@color/blackInverseTrans25</item>
         <item name="drawerScrimColor">@color/drawerScrimLight</item>
+        <item name="surfaceColor">@color/surfaceLight</item>
         <item name="settingsBgColor">@color/settingsBgLight</item>
         <item name="dialogShadeColor">@color/blackInverseTrans80</item>
 
@@ -53,6 +54,10 @@
 
     <style name="FontOverlaySans">
         <item name="mainFontFamily">sans-serif</item>
+    </style>
+
+    <style name="FontOverlaySansMedium">
+        <item name="mainFontFamily">sans-serif-medium</item>
     </style>
 
     <style name="FontOverlayMonospace">
@@ -110,7 +115,7 @@
     </style>
 
     <style name="OlPopupMenu" parent="Widget.AppCompat.PopupMenu">
-        <item name="android:popupBackground">@drawable/rounded_primary_gradient</item>
+        <item name="android:popupBackground">@drawable/bg_surface</item>
         <item name="android:popupElevation">8dp</item>
     </style>
 

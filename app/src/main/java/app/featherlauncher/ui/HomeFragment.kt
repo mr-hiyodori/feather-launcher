@@ -152,6 +152,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private fun showHome() {
         if (_binding == null) return
         drawerOpen = false
+        drawerAdapter.closeOpenRow()
         isScrubbing = false
         searchVisible = false
         drawerFlag = Constants.FLAG_LAUNCH_APP
@@ -217,7 +218,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         searchVisible = true
         binding.searchBarContainer.visibility = View.VISIBLE
         binding.btnDrawerSearch.visibility = View.GONE
-        applyRecyclerPadding(scrubFocus = false, topBarShown = true)
+        applyRecyclerPadding(scrubFocus = false)
         if (openKeyboard) binding.drawerSearch.showKeyboard(true)
     }
 
@@ -230,19 +231,18 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.searchBarContainer.visibility = View.GONE
         binding.drawerRename.visibility = View.GONE
         binding.btnDrawerSearch.visibility = View.VISIBLE
-        applyRecyclerPadding(scrubFocus = false, topBarShown = false)
+        applyRecyclerPadding(scrubFocus = false)
         drawerAdapter.setIndexedList(currentIndex.items)
     }
 
     private var lastAppliedTopPad = -1
     private var lastAppliedEndPad = -1
 
-    private fun applyRecyclerPadding(scrubFocus: Boolean, topBarShown: Boolean = searchVisible) {
+    private fun applyRecyclerPadding(scrubFocus: Boolean) {
         if (_binding == null) return
         val topPad = when {
-            scrubFocus -> (binding.root.height * 0.27f).toInt().coerceAtLeast(160.dpToPx())
-            topBarShown -> 8.dpToPx()
-            else -> 44.dpToPx()
+            scrubFocus -> (binding.root.height * 0.27f).toInt().coerceAtLeast(160.dpToPx()) - 36.dpToPx()
+            else -> 8.dpToPx()
         }
         val endPad = if (prefs.alphabetBarMode != Constants.AlphabetBar.OFF) 40.dpToPx() else 0
         if (topPad == lastAppliedTopPad && endPad == lastAppliedEndPad) return
@@ -395,7 +395,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 }
                 // Niagara-style isolated letter focus while scrubbing: zero distraction, centered in thumb zone.
                 val slice = AlphabetIndex.itemsForLetter(currentIndex, letter)
-                applyRecyclerPadding(scrubFocus = true, topBarShown = false)
+                applyRecyclerPadding(scrubFocus = true)
                 drawerAdapter.setIndexedList(slice)
                 layoutManager.scrollToPositionWithOffset(0, 0)
             }
@@ -408,7 +408,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 }
                 // On finger lift, seamlessly restore full scrollable A–Z list anchored cleanly at the scrubbed letter.
                 binding.btnDrawerSearch.visibility = View.VISIBLE
-                applyRecyclerPadding(scrubFocus = false, topBarShown = false)
+                applyRecyclerPadding(scrubFocus = false)
                 val pos = AlphabetIndex.resolvePosition(currentIndex, letter) ?: 0
                 drawerAdapter.setIndexedList(currentIndex.items) {
                     if (_binding != null && drawerOpen && !isScrubbing) {

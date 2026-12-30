@@ -11,9 +11,8 @@
         android:id="@+id/scrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fadingEdgeLength="32dp"
+        android:layout_marginTop="36dp"
         android:overScrollMode="never"
-        android:requiresFadingEdge="vertical"
         android:scrollbars="none">
 
         <LinearLayout
@@ -21,7 +20,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="24dp"
-            android:paddingTop="56dp"
+            android:paddingTop="20dp"
             android:paddingBottom="64dp">
 
             <!-- Header -->
@@ -54,7 +53,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:paddingVertical="12dp"
+                android:paddingVertical="11dp"
                 android:text="@string/set_as_default_launcher" />
 
             <TextView
@@ -62,7 +61,7 @@
                 style="@style/TextSmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingVertical="12dp"
+                android:paddingVertical="11dp"
                 android:text="@string/hidden_apps" />
 
             <View
@@ -400,6 +399,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/boldFontRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"

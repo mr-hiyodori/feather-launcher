@@ -50,6 +50,8 @@ class HomeFavorites(
         )
 
         view.text = name
+        // Empty slots are as tall as slots with an icon, so the rows stay evenly spaced.
+        view.minHeight = if (prefs.showHomeAppIcons) ROW_DP.dpToPx() else 0
         view.alpha = if (present) 1f else MISSING_ALPHA
         if (pkg.isEmpty() || !prefs.showHomeAppIcons) {
             view.setCompoundDrawablesRelative(null, null, null, null)
@@ -81,8 +83,9 @@ class HomeFavorites(
     }
 
     private companion object {
-        const val ICON_DP = 38
-        const val ICON_GAP_DP = 18
+        const val ICON_DP = 40
+        const val ICON_GAP_DP = 20
+        const val ROW_DP = 60
         const val MISSING_ALPHA = 0.4f
     }
 }
