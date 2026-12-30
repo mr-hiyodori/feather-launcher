@@ -1,0 +1,405 @@
+package app.featherlauncher.ui
+
+import android.content.Context
+import android.content.pm.LauncherApps
+import android.os.UserHandle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.Filter
+import android.widget.Filterable
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import app.featherlauncher.R
+import app.featherlauncher.data.AppModel
+import app.featherlauncher.data.Constants
+import app.featherlauncher.databinding.AdapterAppDrawerBinding
+import app.featherlauncher.databinding.AdapterPrivateSpaceHeaderBinding
+import app.featherlauncher.databinding.AdapterSectionHeaderBinding
+import app.featherlauncher.helper.Icons
+import app.featherlauncher.helper.hideKeyboard
+import app.featherlauncher.helper.isSystemApp
+import app.featherlauncher.helper.showKeyboard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.text.Normalizer
+
+class AppDrawerAdapter(
+    private var flag: Int,
+    private val appLabelGravity: Int,
+    private val showIcons: Boolean,
+    private val iconPack: String,
+    private val iconScope: CoroutineScope,
+    private val appClickListener: (AppModel) -> Unit,
+    private val appInfoListener: (AppModel) -> Unit,
+    private val appDeleteListener: (AppModel) -> Unit,
+    private val appHideListener: (AppModel) -> Unit,
+    private val appRenameListener: (AppModel, String) -> Unit,
+    private val privateSpaceToggleListener: () -> Unit = {},
+    private val privateSpaceSettingsListener: () -> Unit = {},
+) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK), Filterable {
+
+    companion object {
+        const val VIEW_TYPE_APP = 0
+        const val VIEW_TYPE_SECTION_HEADER = 1
+        const val VIEW_TYPE_PRIVATE_HEADER = 2
+
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<AppModel>() {
+            override fun areItemsTheSame(oldItem: AppModel, newItem: AppModel): Boolean =
+                oldItem.stableId == newItem.stableId
+
+            override fun areContentsTheSame(oldItem: AppModel, newItem: AppModel): Boolean =
+                oldItem == newItem
+        }
+    }
+
+    init {
+        setHasStableIds(true)
+    }
+
+    private var autoLaunch = true
+    var allowAutoLaunch = true
+    private val diacriticsRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
+    private val separatorsRegex = Regex("[-_+,.`'\\s\\p{Z}]")
+    private val appFilter = createAppFilter()
+    private val myUserHandle = android.os.Process.myUserHandle()
+
+    private var fullIndexedList: List<AppModel> = emptyList()
+    private var searchableApps: List<AppModel> = emptyList()
+    private var currentDisplayed: List<AppModel> = emptyList()
+
+    fun updateFlag(newFlag: Int) {
+        flag = newFlag
+    }
+
+    override fun getItemId(position: Int): Long =
+        getItem(position).stableId
+
+    override fun getItemViewType(position: Int): Int = when (getItem(position)) {
+        is AppModel.SectionHeader -> VIEW_TYPE_SECTION_HEADER
+        is AppModel.PrivateSpaceHeader -> VIEW_TYPE_PRIVATE_HEADER
+        else -> VIEW_TYPE_APP
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            VIEW_TYPE_SECTION_HEADER -> SectionHeaderViewHolder(
+                AdapterSectionHeaderBinding.inflate(inflater, parent, false)
+            )
+
+            VIEW_TYPE_PRIVATE_HEADER -> PrivateSpaceHeaderViewHolder(
+                AdapterPrivateSpaceHeaderBinding.inflate(inflater, parent, false)
+            )
+
+            else -> AppViewHolder(
+                AdapterAppDrawerBinding.inflate(inflater, parent, false)
+            )
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        val item = getItem(position)
+        when (holder) {
+            is SectionHeaderViewHolder -> {
+                holder.bind((item as AppModel.SectionHeader).letter, appLabelGravity)
+            }
+
+            is PrivateSpaceHeaderViewHolder -> {
+                holder.bind(appLabelGravity, privateSpaceToggleListener, privateSpaceSettingsListener)
+            }
+
+            is AppViewHolder -> {
+                holder.bind(
+                    flag = flag,
+                    appLabelGravity = appLabelGravity,
+                    showIcons = showIcons,
+                    iconPack = iconPack,
+                    iconScope = iconScope,
+                    myUserHandle = myUserHandle,
+                    appModel = item,
+                    clickListener = appClickListener,
+                    appDeleteListener = appDeleteListener,
+                    appInfoListener = appInfoListener,
+                    appHideListener = appHideListener,
+                    appRenameListener = appRenameListener,
+                )
+            }
+        }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        if (holder is AppViewHolder) holder.cancelIconLoad()
+        super.onViewRecycled(holder)
+    }
+
+    override fun getFilter(): Filter = appFilter
+
+    private fun createAppFilter(): Filter = object : Filter() {
+        override fun performFiltering(charSearch: CharSequence?): FilterResults {
+            autoLaunch = allowAutoLaunch && (charSearch?.startsWith(" ")?.not() ?: true)
+            val filtered: List<AppModel> = if (charSearch.isNullOrBlank()) {
+                fullIndexedList
+            } else {
+                searchableApps.filter { app -> appLabelMatches(app.appLabel, charSearch) }
+            }
+            return FilterResults().apply { values = filtered }
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
+            val items = (results?.values as? List<AppModel>) ?: return
+            currentDisplayed = items
+            submitList(items) {
+                if (!constraint.isNullOrBlank()) autoLaunch()
+            }
+        }
+    }
+
+    private fun autoLaunch() {
+        if (currentDisplayed.size == 1 &&
+            autoLaunch &&
+            flag == Constants.FLAG_LAUNCH_APP
+        ) {
+            val only = currentDisplayed[0]
+            if (only is AppModel.App || only is AppModel.PinnedShortcut) {
+                appClickListener(only)
+            }
+        }
+    }
+
+    private fun appLabelMatches(appLabel: String, charSearch: CharSequence): Boolean {
+        if (appLabel.contains(charSearch.trim(), ignoreCase = true)) return true
+        val query = charSearch.normalizeForSearch()
+        return query.isNotEmpty() && appLabel.normalizeForSearch().contains(query, ignoreCase = true)
+    }
+
+    private fun CharSequence.normalizeForSearch(): String =
+        Normalizer.normalize(this, Normalizer.Form.NFD)
+            .replace(diacriticsRegex, "")
+            .replace(separatorsRegex, "")
+
+    fun setIndexedList(items: List<AppModel>, query: CharSequence? = null) {
+        fullIndexedList = items
+        searchableApps = items.filter { it is AppModel.App || it is AppModel.PinnedShortcut }
+        if (query.isNullOrBlank()) {
+            currentDisplayed = items
+            submitList(items)
+        } else {
+            filter.filter(query)
+        }
+    }
+
+    fun launchFirstInList() {
+        val first = currentDisplayed.firstOrNull { it is AppModel.App || it is AppModel.PinnedShortcut }
+        if (first != null) appClickListener(first)
+    }
+
+    class SectionHeaderViewHolder(private val binding: AdapterSectionHeaderBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+        fun bind(letter: Char, gravity: Int) {
+            binding.sectionLetter.text = letter.toString()
+            binding.sectionLetter.gravity = gravity
+        }
+    }
+
+    class PrivateSpaceHeaderViewHolder(private val binding: AdapterPrivateSpaceHeaderBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+        fun bind(
+            appLabelGravity: Int,
+            toggleListener: () -> Unit,
+            settingsListener: () -> Unit,
+        ) = with(binding) {
+            privateSpaceTitle.gravity = appLabelGravity
+            privateSpaceTitle.setOnClickListener { toggleListener() }
+            privateSpaceTitle.setOnLongClickListener {
+                settingsListener()
+                true
+            }
+        }
+    }
+
+    class AppViewHolder(private val binding: AdapterAppDrawerBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+
+        private var iconJob: Job? = null
+        private var boundIconKey: String? = null
+        private var activeTextWatcher: TextWatcher? = null
+
+        fun cancelIconLoad() {
+            iconJob?.cancel()
+            iconJob = null
+            boundIconKey = null
+        }
+
+        fun bind(
+            flag: Int,
+            appLabelGravity: Int,
+            showIcons: Boolean,
+            iconPack: String,
+            iconScope: CoroutineScope,
+            myUserHandle: UserHandle,
+            appModel: AppModel,
+            clickListener: (AppModel) -> Unit,
+            appDeleteListener: (AppModel) -> Unit,
+            appInfoListener: (AppModel) -> Unit,
+            appHideListener: (AppModel) -> Unit,
+            appRenameListener: (AppModel, String) -> Unit,
+        ) = with(binding) {
+            fun setRowContentVisible(visible: Boolean) {
+                appTitle.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                appIcon.visibility = when {
+                    !showIcons || appModel.appPackage.isEmpty() -> View.GONE
+                    visible -> View.VISIBLE
+                    else -> View.INVISIBLE
+                }
+            }
+
+            appHideLayout.visibility = View.GONE
+            renameLayout.visibility = View.GONE
+            appTitle.visibility = View.VISIBLE
+
+            appTitle.text = if (appModel.isNew) "${appModel.appLabel} •" else appModel.appLabel
+            appTitle.gravity = appLabelGravity
+
+            val user = appModel.user ?: myUserHandle
+            otherProfileIndicator.isVisible = user != myUserHandle
+
+            // Async size-matched bitmap icon loading: zero PackageManager IPC on UI thread.
+            cancelIconLoad()
+            if (!showIcons || appModel.appPackage.isEmpty()) {
+                appIcon.visibility = View.GONE
+                appIcon.setImageDrawable(null)
+            } else {
+                appIcon.visibility = View.VISIBLE
+                val className = (appModel as? AppModel.App)?.activityClassName
+                val key = Icons.cacheKey(iconPack, appModel.appPackage, className, user)
+                boundIconKey = key
+                val cached = Icons.getCached(key)
+                if (cached != null) {
+                    appIcon.setImageBitmap(cached)
+                } else {
+                    appIcon.setImageDrawable(null)
+                    iconJob = iconScope.launch {
+                        val bmp = Icons.load(
+                            context = root.context,
+                            packageName = appModel.appPackage,
+                            className = className,
+                            user = user,
+                            label = appModel.appLabel,
+                            pack = iconPack,
+                        )
+                        if (boundIconKey == key) {
+                            appIcon.setImageBitmap(bmp)
+                        }
+                    }
+                }
+            }
+
+            appRow.setOnClickListener { clickListener(appModel) }
+
+            appRow.setOnLongClickListener {
+                if (appModel.appPackage.isNotEmpty()) {
+                    appDelete.alpha = if (
+                        appModel is AppModel.PinnedShortcut || !root.context.isSystemApp(appModel.appPackage, user)
+                    ) 1.0f else 0.5f
+                    appHide.text = root.context.getString(
+                        if (flag == Constants.FLAG_HIDDEN_APPS) R.string.adapter_show else R.string.adapter_hide
+                    )
+                    appHide.alpha = if (appModel is AppModel.PinnedShortcut) 0.5f else 1.0f
+                    setRowContentVisible(false)
+                    appHideLayout.visibility = View.VISIBLE
+                    appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
+                }
+                true
+            }
+
+            appRename.setOnClickListener {
+                if (appModel.appPackage.isNotEmpty()) {
+                    etAppRename.hint = getOriginalAppName(etAppRename.context, appModel.appPackage, user)
+                    etAppRename.setText(appModel.appLabel)
+                    etAppRename.setSelectAllOnFocus(true)
+                    renameLayout.visibility = View.VISIBLE
+                    appHideLayout.visibility = View.GONE
+                    setRowContentVisible(false)
+                    etAppRename.showKeyboard()
+                    etAppRename.imeOptions = EditorInfo.IME_ACTION_DONE
+                }
+            }
+
+            activeTextWatcher?.let { etAppRename.removeTextChangedListener(it) }
+            val watcher = object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) = Unit
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    etAppRename.hint = if (s.isNullOrEmpty()) {
+                        getOriginalAppName(etAppRename.context, appModel.appPackage, user)
+                    } else ""
+                }
+            }
+            activeTextWatcher = watcher
+            etAppRename.addTextChangedListener(watcher)
+
+            etAppRename.setOnEditorActionListener { _, actionCode, _ ->
+                if (actionCode == EditorInfo.IME_ACTION_DONE) {
+                    commitRename(appModel, user, appRenameListener, ::setRowContentVisible)
+                    true
+                } else false
+            }
+            tvSaveRename.setOnClickListener {
+                commitRename(appModel, user, appRenameListener, ::setRowContentVisible)
+            }
+            appInfo.setOnClickListener { appInfoListener(appModel) }
+            appDelete.setOnClickListener { appDeleteListener(appModel) }
+            appMenuClose.setOnClickListener {
+                appHideLayout.visibility = View.GONE
+                setRowContentVisible(true)
+            }
+            appRenameClose.setOnClickListener {
+                etAppRename.hideKeyboard()
+                renameLayout.visibility = View.GONE
+                setRowContentVisible(true)
+            }
+            appHide.setOnClickListener { appHideListener(appModel) }
+        }
+
+        private fun commitRename(
+            appModel: AppModel,
+            user: UserHandle,
+            appRenameListener: (AppModel, String) -> Unit,
+            setRowContentVisible: (Boolean) -> Unit,
+        ) = with(binding) {
+            etAppRename.hideKeyboard()
+            val renameLabel = etAppRename.text?.toString()?.trim().orEmpty()
+            val finalLabel = renameLabel.ifBlank {
+                getOriginalAppName(etAppRename.context, appModel.appPackage, user)
+            }
+            if (appModel.appPackage.isNotBlank()) {
+                appRenameListener(appModel, finalLabel)
+            }
+            renameLayout.visibility = View.GONE
+            setRowContentVisible(true)
+        }
+
+        private fun getOriginalAppName(context: Context, appPackage: String, user: UserHandle): String {
+            return try {
+                val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+                val list = launcherApps.getActivityList(appPackage, user)
+                if (list.isNotEmpty()) {
+                    list.first().label.toString()
+                } else {
+                    val pm = context.packageManager
+                    pm.getApplicationLabel(pm.getApplicationInfo(appPackage, 0)).toString()
+                }
+            } catch (_: Exception) {
+                ""
+            }
+        }
+    }
+}

@@ -1,0 +1,88 @@
+<resources>
+    <string name="app_name">Feather</string>
+
+    <string name="app">App</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="okay">Done</string>
+    <string name="close">Close</string>
+    <string name="delete">Uninstall</string>
+    <string name="rename">Rename</string>
+    <string name="hide">Hide</string>
+    <string name="info">Info</string>
+    <string name="adapter_hide">Hide</string>
+    <string name="adapter_show">Unhide</string>
+
+    <string name="first_run_hint">Swipe up or slide right edge for apps. Long-press for settings.</string>
+    <string name="search_apps_hint">Search apps</string>
+    <string name="select_app_hint">Select an app</string>
+    <string name="long_press_to_select_app">Long-press to assign an app</string>
+    <string name="long_press_to_enable">Long-press to enable</string>
+    <string name="type_a_new_app_name_first">Type a custom label first</string>
+    <string name="day_battery">%1$s · %2$d%%</string>
+
+    <string name="set_as_default_launcher">Set as default launcher</string>
+    <string name="set_as_default_launcher_u">Set as default launcher</string>
+    <string name="change_default_launcher">Change default launcher</string>
+    <string name="hidden_apps">Hidden apps</string>
+    <string name="no_hidden_apps">No hidden apps</string>
+    <string name="cannot_hide_shortcut">Shortcuts cannot be hidden</string>
+
+    <string name="home_screen">Home</string>
+    <string name="apps_on_home_screen">Favorite apps</string>
+    <string name="show_date_time">Clock &amp; date</string>
+    <string name="date">Date only</string>
+    <string name="home_layout_alignment">Alignment</string>
+    <string name="alignment_changed">Drawer alignment synced</string>
+
+    <string name="navigation">Navigation</string>
+    <string name="alphabet_bar">Alphabet scrubber</string>
+    <string name="alphabet_bar_both">Home &amp; Drawer</string>
+    <string name="alphabet_bar_drawer_only">Drawer only</string>
+    <string name="section_headers">Letter headers</string>
+    <string name="haptic_feedback">Scrub haptics</string>
+    <string name="auto_show_keyboard">Auto show keyboard</string>
+
+    <string name="appearance">Appearance</string>
+    <string name="app_icons_home">Home icons</string>
+    <string name="app_icons_drawer">Drawer icons</string>
+    <string name="icon_pack">Icon pack</string>
+    <string name="icon_pack_system">System</string>
+    <string name="theme_mode">Theme</string>
+    <string name="dark">Dark</string>
+    <string name="light">Light</string>
+    <string name="system_default">System</string>
+    <string name="font">Font</string>
+    <string name="font_sans_light">Sans Light</string>
+    <string name="font_sans">Sans</string>
+    <string name="font_monospace">Monospace</string>
+    <string name="font_serif">Serif</string>
+    <string name="bold_font">Medium weight</string>
+    <string name="text_size">Text size</string>
+    <string name="notification_bar">Status bar</string>
+
+    <string name="gestures">Gestures</string>
+    <string name="swipe_left_app">Swipe left</string>
+    <string name="swipe_right_app">Swipe right</string>
+
+    <string name="left">Left</string>
+    <string name="center">Center</string>
+    <string name="right">Right</string>
+    <string name="top">Top</string>
+    <string name="middle">Middle</string>
+    <string name="bottom">Bottom</string>
+
+    <string name="private_space">Private Space</string>
+    <string name="app_not_found">App not found</string>
+    <string name="unable_to_open_app">Unable to open app</string>
+    <string name="unable_to_open_app_info">Unable to open app info</string>
+    <string name="system_app_cannot_delete">System app cannot be uninstalled</string>
+    <string name="shortcut_not_found">Shortcut not found</string>
+    <string name="unable_to_open_shortcut">Unable to open shortcut</string>
+    <string name="invalid_pin_request">Invalid pin request</string>
+    <string name="widgets_not_supported">Widgets are not supported</string>
+    <string name="pin_action_not_supported">Action not supported</string>
+    <string name="shortcut_pinned">Shortcut pinned</string>
+    <string name="shortcut_pin_failed">Failed to pin shortcut</string>
+    <string name="invalid_shortcut">Invalid shortcut</string>
+</resources>

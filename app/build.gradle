@@ -1,0 +1,77 @@
+apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+android {
+    compileSdk 36
+    namespace 'app.featherlauncher'
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17.toString()
+    }
+
+    defaultConfig {
+        applicationId "app.featherlauncher"
+        minSdkVersion 24
+        targetSdkVersion 36
+        versionCode 1
+        versionName System.getenv('VERSION_NAME') ?: "1.0.0"
+
+        resourceConfigurations += ["en"]
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('KEYSTORE_FILE') ?: "${System.getProperty('user.home')}/.android/feather-release.jks"
+            if (file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv('KEYSTORE_PASSWORD') ?: "feather_local_release"
+                keyAlias System.getenv('KEY_ALIAS') ?: "feather"
+                keyPassword System.getenv('KEY_PASSWORD') ?: "feather_local_release"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            debuggable true
+            minifyEnabled false
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    buildFeatures {
+        viewBinding = true
+        buildConfig = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+}
+
+dependencies {
+    implementation libs.kotlin.stdlib
+    implementation libs.core.ktx
+    implementation libs.appcompat
+    implementation libs.fragment.ktx
+    implementation libs.recyclerview
+    implementation libs.lifecycle.viewmodel.ktx
+    implementation libs.lifecycle.runtime.ktx
+
+    testImplementation libs.junit
+}
