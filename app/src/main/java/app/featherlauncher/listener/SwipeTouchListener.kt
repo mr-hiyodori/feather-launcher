@@ -34,6 +34,11 @@ internal open class SwipeTouchListener(
             return super.onSingleTapUp(e)
         }
 
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            onDoubleClick()
+            return true
+        }
+
         // GestureDetector already waits for the system long-press timeout; add no delay of our own.
         override fun onLongPress(e: MotionEvent) = onLongClick(targetView)
 
@@ -62,6 +67,7 @@ internal open class SwipeTouchListener(
     open fun onSwipeDown() {}
     open fun onLongClick(view: View) {}
     open fun onClick(view: View) {}
+    open fun onDoubleClick() {}
 
     private companion object {
         const val SWIPE_THRESHOLD = 100

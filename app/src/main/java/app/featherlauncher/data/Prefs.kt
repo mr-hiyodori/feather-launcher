@@ -153,6 +153,23 @@ class Prefs(context: Context) {
         }
     }
 
+    /** The visible Home slot holding this app or shortcut, or null. */
+    fun findHomeSlot(packageName: String, className: String?, user: String, shortcutId: String): Int? =
+        (1..homeAppsNum).firstOrNull { slot ->
+            val savedClass = getAppActivityClassName(slot)
+            getAppPackage(slot) == packageName && getAppUser(slot) == user && getShortcutId(slot) == shortcutId &&
+                (savedClass.isEmpty() || className.isNullOrEmpty() || savedClass == className)
+        }
+
+    /** The first empty Home slot, adding one below the others if needed; null when all eight are used. */
+    fun takeFreeHomeSlot(): Int? {
+        (1..homeAppsNum).firstOrNull { getAppPackage(it).isEmpty() }?.let { return it }
+        val next = homeAppsNum + 1
+        if (next !in HOME_SLOTS) return null
+        homeAppsNum = next
+        return next
+    }
+
     /** Empties the Home slots of an uninstalled app, including shortcuts that belonged to it. */
     fun clearPackageSlots(packageName: String, user: String) {
         for (slot in HOME_SLOTS) {

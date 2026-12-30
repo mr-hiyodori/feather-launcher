@@ -68,7 +68,17 @@
     <string name="swipe_left_app">Swipe left</string>
     <string name="swipe_right_app">Swipe right</string>
 
+    <string name="double_tap_lock">Double tap to lock</string>
+    <string name="double_tap_lock_message">Android only lets an accessibility service lock the screen and keep fingerprint unlock working. Feather\'s service can only lock: it can\'t see your screen or what you type.\n\nOn the next page, open \u201cFeather: double tap to lock\u201d and turn it on. It may be under Installed or Downloaded apps. Android then shows the same warning about full control that it shows for every accessibility service.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="lock_service_label">Feather: double tap to lock</string>
+    <string name="lock_service_description">Locks the screen when you double tap an empty part of Home. It cannot see your screen or what you type.</string>
+
     <string name="change_app">Change app</string>
+    <string name="add_favorite">Add to favorites</string>
+    <string name="remove_favorite">Remove from favorites</string>
+    <string name="favorite_added">%1$s is on Home</string>
+    <string name="favorites_full">Home is full. Remove a favorite first.</string>
 
     <string name="backup">Backup</string>
     <string name="backup_save">Save to a file</string>

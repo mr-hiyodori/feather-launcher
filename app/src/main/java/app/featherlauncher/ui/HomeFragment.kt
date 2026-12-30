@@ -36,6 +36,7 @@ import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentHomeBinding
 import app.featherlauncher.helper.AppShortcuts
+import app.featherlauncher.helper.LockService
 import app.featherlauncher.helper.call
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.expandNotificationDrawer
@@ -317,6 +318,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             appDeleteListener = actions::delete,
             appHideListener = { appModel -> actions.setHidden(appModel, hidden = true) },
             appRenameListener = actions::rename,
+            isFavorite = actions::isFavorite,
+            favoriteListener = actions::toggleFavorite,
             shortcutLoader = { app ->
                 AppShortcuts.load(requireContext(), app.appPackage, app.activityClassName, app.user)
             },
@@ -646,11 +649,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         return true
     }
 
-    /** Offers the app's shortcuts; an empty slot or an app without any goes straight to choosing an app. */
+    /** Offers the app's shortcuts, another app, or removal; an empty slot goes straight to choosing an app. */
     private fun showSlotMenu(anchor: View, slot: Int) {
         val changeApp = { openDrawer(slot, rename = prefs.getAppName(slot).isNotEmpty()) }
         val packageName = prefs.getAppPackage(slot)
-        if (packageName.isEmpty() || prefs.getIsShortcut(slot)) {
+        if (packageName.isEmpty()) {
             changeApp()
             return
         }
@@ -664,16 +667,24 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewLifecycleOwner.lifecycleScope.launch {
             // Open away from the screen edge the names are aligned to.
             val menuSide = if (prefs.homeAlignment == Gravity.END) Gravity.END else Gravity.START
-            val shortcuts = AppShortcuts.load(requireContext(), packageName, app.activityClassName, app.user)
-            when {
-                !isResumed || drawerOpen -> Unit // Something else opened while this was loading.
-                shortcuts.isEmpty() -> changeApp()
-                else -> anchor.showPopupMenu(gravity = menuSide, configure = { menu ->
-                    shortcuts.forEachIndexed { i, it -> menu.add(Menu.NONE, i, i, it.label).setIcon(it.icon) }
-                    menu.add(Menu.NONE, shortcuts.size, shortcuts.size, R.string.change_app).setIcon(R.drawable.ic_rename)
-                }) { item ->
-                    val shortcut = shortcuts.getOrNull(item.itemId)
-                    if (shortcut == null) changeApp() else viewModel.launchAppShortcut(shortcut, app)
+            // A pinned shortcut has no shortcuts of its own.
+            val shortcuts = if (prefs.getIsShortcut(slot)) emptyList() else
+                AppShortcuts.load(requireContext(), packageName, app.activityClassName, app.user)
+            if (!isResumed || drawerOpen) return@launch // Something else opened while this was loading.
+            val change = shortcuts.size
+            val remove = change + 1
+            anchor.showPopupMenu(gravity = menuSide, configure = { menu ->
+                shortcuts.forEachIndexed { i, it -> menu.add(Menu.NONE, i, i, it.label).setIcon(it.icon) }
+                menu.add(Menu.NONE, change, change, R.string.change_app).setIcon(R.drawable.ic_rename)
+                menu.add(Menu.NONE, remove, remove, R.string.remove_favorite).setIcon(R.drawable.ic_star)
+            }) { item ->
+                when (item.itemId) {
+                    change -> changeApp()
+                    remove -> {
+                        prefs.clearHomeSlot(slot)
+                        populateHomeScreen()
+                    }
+                    else -> viewModel.launchAppShortcut(shortcuts[item.itemId], app)
                 }
             }
         }
@@ -845,6 +856,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 binding.firstRunTips.visibility = View.GONE
                 (activity as? MainActivity)?.openSettings()
             }
+
+            override fun onDoubleClick() = LockService.lockScreen()
         }
 
     private fun getHomeItemSwipeListener(context: Context, view: View): View.OnTouchListener =

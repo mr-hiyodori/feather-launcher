@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import android.text.Editable
 import android.text.TextWatcher
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -46,6 +48,8 @@ class AppDrawerAdapter(
     private val appDeleteListener: (AppModel) -> Unit,
     private val appHideListener: (AppModel) -> Unit,
     private val appRenameListener: (AppModel, String) -> Unit,
+    private val isFavorite: (AppModel) -> Boolean = { false },
+    private val favoriteListener: (AppModel) -> Unit = {},
     private val shortcutLoader: suspend (AppModel.App) -> List<AppShortcut> = { emptyList() },
     private val shortcutClickListener: (AppShortcut, AppModel.App) -> Unit = { _, _ -> },
     private val privateSpaceToggleListener: () -> Unit = {},
@@ -148,6 +152,11 @@ class AppDrawerAdapter(
                     appInfoListener = appInfoListener,
                     appHideListener = appHideListener,
                     appRenameListener = appRenameListener,
+                    isFavorite = isFavorite,
+                    favoriteListener = {
+                        closeOpenRow()
+                        favoriteListener(it)
+                    },
                     shortcutLoader = shortcutLoader,
                     shortcutClickListener = shortcutClickListener,
                 )
@@ -228,19 +237,21 @@ class AppDrawerAdapter(
             }
         }
 
-        /** Lists the app's shortcuts under its open menu, and scrolls just enough to show them all. */
-        private fun showShortcuts(shortcuts: List<AppShortcut>, gravity: Int, onClick: (AppShortcut) -> Unit) {
+        /** Adds a line under the open menu. */
+        private fun addMenuRow(label: CharSequence, icon: Drawable?, gravity: Int, onClick: () -> Unit) {
             val inflater = LayoutInflater.from(itemView.context)
-            for (shortcut in shortcuts) {
-                val row = ItemShortcutBinding.inflate(inflater, binding.shortcutLayout, true)
-                row.root.layoutDirection = binding.appRow.layoutDirection
-                if (gravity == Gravity.CENTER) row.root.gravity = Gravity.CENTER
-                row.shortcutLabel.textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
-                row.shortcutLabel.text = shortcut.label
-                row.shortcutIcon.setImageDrawable(shortcut.icon)
-                row.root.setOnClickListener { onClick(shortcut) }
-            }
-            binding.shortcutLayout.isVisible = shortcuts.isNotEmpty()
+            val row = ItemShortcutBinding.inflate(inflater, binding.shortcutLayout, true)
+            row.root.layoutDirection = binding.appRow.layoutDirection
+            if (gravity == Gravity.CENTER) row.root.gravity = Gravity.CENTER
+            row.shortcutLabel.textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+            row.shortcutLabel.text = label
+            row.shortcutIcon.setImageDrawable(icon)
+            row.root.setOnClickListener { onClick() }
+            binding.shortcutLayout.isVisible = true
+        }
+
+        /** Scrolls just enough to show every line under the open menu. */
+        private fun revealMenuRows() {
             itemView.post {
                 itemView.requestRectangleOnScreen(Rect(0, 0, itemView.width, itemView.height), false)
             }
@@ -273,6 +284,8 @@ class AppDrawerAdapter(
             appInfoListener: (AppModel) -> Unit,
             appHideListener: (AppModel) -> Unit,
             appRenameListener: (AppModel, String) -> Unit,
+            isFavorite: (AppModel) -> Boolean,
+            favoriteListener: (AppModel) -> Unit,
             shortcutLoader: suspend (AppModel.App) -> List<AppShortcut>,
             shortcutClickListener: (AppShortcut, AppModel.App) -> Unit,
         ) = with(binding) {
@@ -343,11 +356,26 @@ class AppDrawerAdapter(
                     appHideLayout.visibility = View.VISIBLE
                     appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
                     hideShortcuts()
+                    if (flag == Constants.FLAG_LAUNCH_APP) {
+                        val favorite = isFavorite(appModel)
+                        addMenuRow(
+                            label = root.context.getString(if (favorite) R.string.remove_favorite else R.string.add_favorite),
+                            icon = AppCompatResources.getDrawable(
+                                root.context, if (favorite) R.drawable.ic_star else R.drawable.ic_star_outline,
+                            ),
+                            gravity = appLabelGravity,
+                        ) { favoriteListener(appModel) }
+                        revealMenuRows()
+                    }
                     // While choosing an app for a slot, a shortcut would open something instead.
                     if (appModel is AppModel.App && flag in setOf(Constants.FLAG_LAUNCH_APP, Constants.FLAG_HIDDEN_APPS)) {
                         shortcutJob = iconScope.launch {
-                            val shortcuts = shortcutLoader(appModel)
-                            showShortcuts(shortcuts, appLabelGravity) { shortcutClickListener(it, appModel) }
+                            for (shortcut in shortcutLoader(appModel)) {
+                                addMenuRow(shortcut.label, shortcut.icon, appLabelGravity) {
+                                    shortcutClickListener(shortcut, appModel)
+                                }
+                            }
+                            revealMenuRows()
                         }
                     }
                 }

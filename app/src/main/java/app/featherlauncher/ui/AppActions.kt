@@ -59,6 +59,31 @@ class AppActions(
         return updated.isEmpty()
     }
 
+    fun isFavorite(app: AppModel): Boolean = favoriteSlot(app) != null
+
+    fun toggleFavorite(app: AppModel) {
+        val current = favoriteSlot(app)
+        if (current != null) {
+            prefs.clearHomeSlot(current)
+            viewModel.notifyRefreshHome()
+            return
+        }
+        val slot = prefs.takeFreeHomeSlot()
+        if (slot == null) {
+            context.showToast(R.string.favorites_full)
+            return
+        }
+        viewModel.selectedApp(app, slot)
+        context.showToast(context.getString(R.string.favorite_added, app.appLabel))
+    }
+
+    private fun favoriteSlot(app: AppModel): Int? = prefs.findHomeSlot(
+        packageName = app.appPackage,
+        className = (app as? AppModel.App)?.activityClassName,
+        user = app.user.toString(),
+        shortcutId = (app as? AppModel.PinnedShortcut)?.shortcutId.orEmpty(),
+    )
+
     fun rename(app: AppModel, label: String) {
         val shortcut = app as? AppModel.PinnedShortcut
         if (shortcut == null && app !is AppModel.App) return

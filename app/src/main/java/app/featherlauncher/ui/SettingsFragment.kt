@@ -1,7 +1,10 @@
 package app.featherlauncher.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
@@ -21,6 +24,7 @@ import app.featherlauncher.databinding.FragmentSettingsBinding
 import app.featherlauncher.helper.call
 import app.featherlauncher.helper.FeatherDialog
 import app.featherlauncher.helper.Icons
+import app.featherlauncher.helper.LockService
 import app.featherlauncher.helper.createDialog
 import app.featherlauncher.helper.getColorFromAttr
 import app.featherlauncher.helper.hideStatusBar
@@ -77,6 +81,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         initObservers()
     }
 
+    /** The lock service is switched in Android's settings, so read it again after coming back. */
+    override fun onResume() {
+        super.onResume()
+        populateDoubleTapLock()
+    }
+
     private fun initClickListeners() = with(binding) {
         headerTitle.setOnClickListener(this@SettingsFragment)
         appInfo.setOnClickListener(this@SettingsFragment)
@@ -108,6 +118,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         swipeRightApp.setOnClickListener(this@SettingsFragment)
         swipeLeftApp.setOnLongClickListener(this@SettingsFragment)
         swipeRightApp.setOnLongClickListener(this@SettingsFragment)
+
+        doubleTapLock.setOnClickListener(this@SettingsFragment)
 
         backupSave.setOnClickListener(this@SettingsFragment)
         backupLoad.setOnClickListener(this@SettingsFragment)
@@ -148,6 +160,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.appIconsDrawer -> toggleDrawerIcons()
             R.id.iconPack -> showIconPackMenu(view)
 
+            R.id.doubleTapLock -> toggleDoubleTapLock()
+
             R.id.backupSave -> (activity as? MainActivity)?.saveBackup()
             R.id.backupLoad -> confirmLoadBackup()
 
@@ -182,6 +196,28 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             }
         }
         return true
+    }
+
+    private fun toggleDoubleTapLock() {
+        if (LockService.isOn(requireContext())) {
+            if (LockService.turnOff()) binding.doubleTapLock.setText(R.string.off) else openAccessibilitySettings()
+            return
+        }
+        dialog?.dismiss()
+        dialog = requireContext().createDialog(
+            title = R.string.double_tap_lock,
+            action = R.string.open_settings,
+            message = R.string.double_tap_lock_message,
+            onAction = ::openAccessibilitySettings,
+        ).also { it.showRespectingStatusBar() }
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     private fun confirmLoadBackup() {
@@ -502,6 +538,11 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             else -> getString(R.string.middle)
         }
         binding.alignment.text = "$h · $v"
+    }
+
+    private fun populateDoubleTapLock() {
+        binding.doubleTapLockRow.isVisible = LockService.isSupported
+        binding.doubleTapLock.setText(if (LockService.isOn(requireContext())) R.string.on else R.string.off)
     }
 
     private fun populateSwipeApps() {
