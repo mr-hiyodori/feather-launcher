@@ -110,4 +110,26 @@ class AlphabetIndexTest {
         assertEquals(1, withPrivate.items.size)
         assertTrue(withPrivate.items[0] is AppModel.PrivateSpaceHeader)
     }
+
+    private fun index(sorted: List<String>) =
+        AlphabetIndex.indexSorted(sorted, includeSectionHeaders = true, labelOf = { it }, createHeader = { "HDR:$it" })
+
+    @Test
+    fun `digits and other scripts share one hash section`() {
+        val indexed = index(listOf("1Password", "Anki", "Zoom", "Телеграм", "カメラ"))
+
+        assertEquals(listOf('#', 'A', 'Z'), indexed.letters)
+        assertEquals(1, indexed.items.count { it == "HDR:#" })
+        assertEquals(listOf("HDR:#", "1Password", "Телеграм", "カメラ"), AlphabetIndex.itemsForLetter(indexed, '#'))
+        assertEquals(listOf("HDR:Z", "Zoom"), AlphabetIndex.itemsForLetter(indexed, 'Z'))
+    }
+
+    @Test
+    fun `accented names sorted after Z still join their base letter`() {
+        // Swedish collation puts Å after Z.
+        val indexed = index(listOf("Anki", "Zoom", "Åhlens"))
+
+        assertEquals(listOf('A', 'Z'), indexed.letters)
+        assertEquals(listOf("HDR:A", "Anki", "Åhlens"), AlphabetIndex.itemsForLetter(indexed, 'A'))
+    }
 }

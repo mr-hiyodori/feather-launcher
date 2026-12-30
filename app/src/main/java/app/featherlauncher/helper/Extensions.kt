@@ -1,5 +1,6 @@
 package app.featherlauncher.helper
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.SearchManager
 import android.app.role.RoleManager
@@ -69,6 +70,8 @@ fun Activity.showLauncherSelector(requestCode: Int) {
     }
 }
 
+// Implicit on purpose: briefly enabling FakeHomeActivity makes Android ask which Home app to use.
+@SuppressLint("UnsafeImplicitIntentLaunch")
 fun Context.resetDefaultLauncher() {
     try {
         val componentName = ComponentName(this, FakeHomeActivity::class.java)
@@ -84,7 +87,8 @@ fun Context.resetDefaultLauncher() {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("resetDefaultLauncher", e)
     }
 }
 
@@ -99,12 +103,7 @@ fun Context.resetLauncherViaFakeActivity() {
 }
 
 fun Context.openSearch(query: String? = null) {
-    try {
-        val intent = Intent(Intent.ACTION_WEB_SEARCH)
-        intent.putExtra(SearchManager.QUERY, query ?: "")
-        startActivity(intent)
-    } catch (_: Exception) {
-    }
+    startOrToast(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query ?: ""))
 }
 
 private var isEinkDevice: Boolean? = null
@@ -119,7 +118,8 @@ private fun Context.hasEinkRefreshRate(): Boolean {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         @Suppress("DEPRECATION")
         wm.defaultDisplay.supportedModes.maxOf { it.refreshRate } <= Constants.MIN_ANIM_REFRESH_RATE
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("hasEinkRefreshRate", e)
         false
     }
 }
@@ -140,7 +140,8 @@ fun Context.isSystemAnimationsDisabled(): Boolean {
         Settings.Global.getFloat(contentResolver, Settings.Global.WINDOW_ANIMATION_SCALE, 1f) == 0f ||
             Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f ||
             Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("isSystemAnimationsDisabled", e)
         false
     }
 }

@@ -18,8 +18,8 @@ android {
         applicationId "app.featherlauncher"
         minSdkVersion 24
         targetSdkVersion 36
-        versionCode 3
-        versionName System.getenv('VERSION_NAME') ?: "1.1.1"
+        versionCode 4
+        versionName System.getenv('VERSION_NAME') ?: "1.1.2"
 
         resourceConfigurations += ["en"]
     }

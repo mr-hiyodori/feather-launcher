@@ -36,26 +36,18 @@ object AlphabetIndex {
         labelOf: (T) -> String,
         createHeader: (Char) -> T,
     ): Indexed<T> {
-        val items = ArrayList<T>(entries.size + 28)
-        val letters = ArrayList<Char>(27)
-        val positions = LinkedHashMap<Char, Int>(27)
+        // Group instead of trusting the sort: collators put digits before A but other scripts after Z,
+        // and both belong under '#'. Entries keep their sorted order inside each group.
+        val groups = entries.groupBy { sectionLetterFor(labelOf(it)) }.toSortedMap()
 
-        var lastLetter: Char? = null
-        for (entry in entries) {
-            val letter = sectionLetterFor(labelOf(entry))
-            if (letter != lastLetter) {
-                val startPos = items.size
-                if (!positions.containsKey(letter)) {
-                    letters.add(letter)
-                    positions[letter] = startPos
-                }
-                if (includeSectionHeaders) {
-                    items.add(createHeader(letter))
-                }
-                lastLetter = letter
-            }
-            items.add(entry)
+        val items = ArrayList<T>(entries.size + groups.size)
+        val positions = LinkedHashMap<Char, Int>(groups.size)
+        for ((letter, group) in groups) {
+            positions[letter] = items.size
+            if (includeSectionHeaders) items.add(createHeader(letter))
+            items.addAll(group)
         }
+        val letters = positions.keys.toList()
 
         return Indexed(
             items = items,

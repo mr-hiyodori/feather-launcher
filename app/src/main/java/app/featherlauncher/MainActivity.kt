@@ -39,9 +39,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var profileReceiver: BroadcastReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
+    private var createdNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var themeChangePending = false
 
     override fun attachBaseContext(context: Context) {
-        val newConfig = Configuration(context.resources.configuration)
+        // Override only the text size. A full copy would freeze the light/dark mode of this moment.
+        val newConfig = Configuration()
         newConfig.fontScale = Prefs(context).textSizeScale
         applyOverrideConfiguration(newConfig)
         super.attachBaseContext(context)
@@ -52,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         if (isEinkDisplay()) prefs.appTheme = AppCompatDelegate.MODE_NIGHT_NO
         AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
         super.onCreate(savedInstanceState)
+        createdNightMode = nightMode()
 
         applyFontOverlay()
         if (isEinkDisplay() || isSystemAnimationsDisabled()) {
@@ -75,9 +79,8 @@ class MainActivity : AppCompatActivity() {
                     supportFragmentManager.popBackStack()
                     return
                 }
-                val home = supportFragmentManager.findFragmentByTag(TAG_HOME) as? HomeFragment
-                if (home != null && home.handleBackPressed()) return
                 // Never exit the home screen on back press.
+                homeFragment()?.handleBackPressed()
             }
         })
 
@@ -159,11 +162,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.isPrivateSpaceToggling = false
-        // Zero package rescanning on resume — cache invalidates via LauncherApps.Callback.
+        // Rescans only if the first load failed; otherwise LauncherApps.Callback keeps the cache current.
+        viewModel.ensureLoaded()
     }
 
     override fun onStop() {
-        backToHomeScreen()
+        // While restarting to apply a theme or font, stay on the screen the user is on.
+        if (isChangingConfigurations) homeFragment()?.collapseDrawer() else backToHomeScreen()
         super.onStop()
     }
 
@@ -179,25 +184,43 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
+        if (nightMode() != createdNightMode) restartForTheme()
     }
+
+    fun setAppTheme(mode: Int) {
+        prefs.appTheme = mode
+        AppCompatDelegate.setDefaultNightMode(mode)
+        restartForTheme()
+    }
+
+    /** Colors are resolved while views are created, so a new theme needs one (and only one) restart. */
+    private fun restartForTheme() {
+        if (themeChangePending) return
+        themeChangePending = true
+        recreate()
+    }
+
+    private fun nightMode(): Int = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+
+    private fun homeFragment(): HomeFragment? =
+        supportFragmentManager.findFragmentByTag(TAG_HOME) as? HomeFragment
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling) return
-        if (supportFragmentManager.backStackEntryCount > 0) {
+        if (supportFragmentManager.backStackEntryCount > 0 && !supportFragmentManager.isStateSaved) {
             supportFragmentManager.popBackStack(
                 null,
                 androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
             )
         }
-        (supportFragmentManager.findFragmentByTag(TAG_HOME) as? HomeFragment)?.collapseDrawer()
+        homeFragment()?.collapseDrawer()
     }
 
     private fun registerLauncherAppsCallback() {
         val launcherApps = getSystemService(LauncherApps::class.java)
         launcherAppsCallback = object : LauncherApps.Callback() {
             override fun onPackageRemoved(packageName: String, user: UserHandle) {
-                viewModel.onPackageChanged(packageName)
+                viewModel.onPackageRemoved(packageName, user)
             }
 
             override fun onPackageAdded(packageName: String, user: UserHandle) {
@@ -229,7 +252,8 @@ class MainActivity : AppCompatActivity() {
                 shortcuts: MutableList<ShortcutInfo>,
                 user: UserHandle,
             ) {
-                viewModel.reloadApps(debounceMs = 150L)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+                viewModel.onShortcutsChanged(packageName, shortcuts.filter { it.isPinned }.map { it.id }, user)
             }
         }
         launcherApps.registerCallback(launcherAppsCallback!!)

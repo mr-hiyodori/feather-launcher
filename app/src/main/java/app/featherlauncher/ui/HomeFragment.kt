@@ -2,9 +2,7 @@ package app.featherlauncher.ui
 
 import android.content.Context
 import android.os.BatteryManager
-import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.text.Spannable
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -12,9 +10,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,17 +27,14 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentHomeBinding
-import app.featherlauncher.helper.Icons
-import app.featherlauncher.helper.deletePinnedShortcut
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.expandNotificationDrawer
 import app.featherlauncher.helper.getUserHandleFromString
 import app.featherlauncher.helper.hideKeyboard
 import app.featherlauncher.helper.hideStatusBar
 import app.featherlauncher.helper.isEinkDisplay
-import app.featherlauncher.helper.isSystemApp
+import app.featherlauncher.helper.logFailure
 import app.featherlauncher.helper.openAlarmApp
-import app.featherlauncher.helper.openAppInfo
 import app.featherlauncher.helper.openCalendar
 import app.featherlauncher.helper.openCameraApp
 import app.featherlauncher.helper.openDialerApp
@@ -45,11 +42,7 @@ import app.featherlauncher.helper.openSearch
 import app.featherlauncher.helper.showKeyboard
 import app.featherlauncher.helper.showStatusBar
 import app.featherlauncher.helper.showToast
-import app.featherlauncher.helper.uninstall
-import app.featherlauncher.listener.OnSwipeTouchListener
-import app.featherlauncher.listener.ViewSwipeTouchListener
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import app.featherlauncher.listener.SwipeTouchListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +56,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private val binding get() = _binding!!
 
     private lateinit var homeAppViews: List<TextView>
+    private lateinit var favorites: HomeFavorites
     private lateinit var drawerAdapter: AppDrawerAdapter
     private lateinit var layoutManager: LinearLayoutManager
     private var searchTextView: TextView? = null
@@ -79,8 +73,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private var currentPrivateAvailable = false
     private var currentPrivateLocked = true
     private var currentIndex = AlphabetIndex.Indexed<AppModel>(emptyList(), emptyList(), emptyMap())
-
-    private val homeIconJobs = HashMap<Int, Job>(8)
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -105,6 +97,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             binding.homeApp7,
             binding.homeApp8,
         )
+        favorites = HomeFavorites(requireContext(), homeAppViews, prefs, viewModel, viewLifecycleOwner.lifecycleScope)
 
         initHomeTouchAndClicks()
         initDrawer()
@@ -116,9 +109,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     override fun onResume() {
         super.onResume()
-        populateHomeScreen(false)
         viewModel.refreshDefaultLauncherStatus()
+        applySettings()
+    }
+
+    /** Settings covers Home without pausing it, so coming back arrives here and not in onResume. */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && _binding != null) applySettings()
+    }
+
+    private fun applySettings() {
+        populateHomeScreen()
         updateAlphabetBarVisibility()
+        drawerAdapter.updateLabelGravity(prefs.appLabelAlignment)
+        searchTextView?.gravity = prefs.appLabelAlignment
+        // Keep the floating button off the icons, which are on the right when names are right-aligned.
+        binding.btnDrawerSearch.updateLayoutParams<FrameLayout.LayoutParams> {
+            val side = if (prefs.appLabelAlignment == Gravity.END) Gravity.START else Gravity.END
+            gravity = Gravity.BOTTOM or side
+        }
         if (prefs.showStatusBar) requireActivity().window.showStatusBar()
         else requireActivity().window.hideStatusBar()
     }
@@ -136,7 +146,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     fun collapseDrawer() {
-        if (!drawerOpen || _binding == null) return
+        if (drawerOpen) showHome()
+    }
+
+    private fun showHome() {
+        if (_binding == null) return
         drawerOpen = false
         isScrubbing = false
         searchVisible = false
@@ -238,12 +252,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun initDrawer() {
-        try {
-            searchTextView = binding.drawerSearch.findViewById(androidx.appcompat.R.id.search_src_text)
-            searchTextView?.gravity = prefs.appLabelAlignment
-        } catch (_: Exception) {
-        }
+        searchTextView = binding.drawerSearch.findViewById(androidx.appcompat.R.id.search_src_text)
+        searchTextView?.gravity = prefs.appLabelAlignment
 
+        val actions = AppActions(requireContext(), prefs, viewModel)
         drawerAdapter = AppDrawerAdapter(
             flag = Constants.FLAG_LAUNCH_APP,
             appLabelGravity = prefs.appLabelAlignment,
@@ -255,20 +267,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 collapseDrawer()
             },
             appInfoListener = { appModel ->
-                openAppInfo(requireContext(), appModel.user ?: Process.myUserHandle(), appModel.appPackage)
+                actions.showInfo(appModel)
                 collapseDrawer()
             },
-            appDeleteListener = { appModel -> handleDeleteApp(appModel) },
-            appHideListener = { appModel -> handleHideApp(appModel) },
-            appRenameListener = { appModel, renameLabel ->
-                val id = when (appModel) {
-                    is AppModel.PinnedShortcut -> appModel.identity
-                    is AppModel.App -> appModel.appPackage
-                    else -> return@AppDrawerAdapter
-                }
-                prefs.setAppRenameLabel(id, renameLabel)
-                viewModel.reloadApps()
-            },
+            appDeleteListener = actions::delete,
+            appHideListener = { appModel -> actions.setHidden(appModel, hidden = true) },
+            appRenameListener = actions::rename,
             privateSpaceToggleListener = { viewModel.togglePrivateSpaceLock() },
             privateSpaceSettingsListener = {
                 viewModel.openPrivateSpaceSettings()
@@ -317,17 +321,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
         binding.drawerSearch.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
-                if (drawerAdapter.itemCount == 0) {
-                    requireContext().openSearch(query?.trim())
-                } else {
-                    drawerAdapter.launchFirstInList()
-                }
+                if (!drawerAdapter.launchFirstMatch(query)) requireContext().openSearch(query?.trim())
                 return true
             }
 
             override fun onQueryTextChange(newText: String): Boolean {
-                drawerAdapter.allowAutoLaunch = !isSearchComposing()
-                drawerAdapter.filter.filter(newText)
+                launchIfOnlyMatch(newText, drawerAdapter.filter(newText))
                 binding.drawerRename.visibility =
                     if (drawerCanRename && newText.isNotBlank()) View.VISIBLE else View.GONE
                 return true
@@ -343,8 +342,21 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
             if (drawerFlag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_8) {
                 prefs.setAppName(drawerFlag, name)
-                populateHomeScreen(false)
+                populateHomeScreen()
             }
+            collapseDrawer()
+        }
+    }
+
+    /** Opens the app once typing leaves a single match. A leading space turns this off. */
+    private fun launchIfOnlyMatch(query: String, matches: List<AppModel>) {
+        val only = matches.singleOrNull() ?: return
+        if (query.isBlank() || query.startsWith(" ") || drawerFlag != Constants.FLAG_LAUNCH_APP) return
+        if (isSearchComposing()) return
+        // Let the text field finish this edit first; do nothing if the search moved on or closed.
+        binding.root.post {
+            if (_binding == null || !searchVisible || binding.drawerSearch.query.toString() != query) return@post
+            viewModel.selectedApp(only, drawerFlag)
             collapseDrawer()
         }
     }
@@ -368,7 +380,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                         binding.drawerContainer.visibility = View.GONE
                         binding.homeContainer.visibility = View.VISIBLE
                     }
-                    return
+                    return // The finger is still down; onScrubEnd finishes the reset.
                 }
                 if (!drawerOpen) {
                     openDrawer(flag = Constants.FLAG_LAUNCH_APP, fromScrub = true)
@@ -391,16 +403,17 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             override fun onScrubEnd(letter: Char?) {
                 isScrubbing = false
                 if (letter == null || letter == AlphabetIndex.HOME_SYMBOL) {
-                    collapseDrawer()
+                    showHome()
                     return
                 }
                 // On finger lift, seamlessly restore full scrollable A–Z list anchored cleanly at the scrubbed letter.
                 binding.btnDrawerSearch.visibility = View.VISIBLE
                 applyRecyclerPadding(scrubFocus = false, topBarShown = false)
-                drawerAdapter.setIndexedList(currentIndex.items)
                 val pos = AlphabetIndex.resolvePosition(currentIndex, letter) ?: 0
-                binding.drawerRecycler.post {
-                    if (_binding != null) layoutManager.scrollToPositionWithOffset(pos, 56.dpToPx())
+                drawerAdapter.setIndexedList(currentIndex.items) {
+                    if (_binding != null && drawerOpen && !isScrubbing) {
+                        layoutManager.scrollToPositionWithOffset(pos, 56.dpToPx())
+                    }
                 }
             }
         }
@@ -447,7 +460,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.appList.observe(viewLifecycleOwner) { apps ->
             currentApps = apps.orEmpty()
             rebuildDrawerIndex()
-            populateHomeScreen(false)
+            populateHomeScreen()
         }
         viewModel.privateSpaceAvailable.observe(viewLifecycleOwner) {
             currentPrivateAvailable = it
@@ -461,9 +474,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             currentPrivateApps = it.orEmpty()
             rebuildDrawerIndex()
         }
-        viewModel.refreshHome.observe(viewLifecycleOwner) { appCountUpdated ->
-            populateHomeScreen(appCountUpdated == true)
-        }
+        viewModel.refreshHome.observe(viewLifecycleOwner) { populateHomeScreen() }
         viewModel.isFeatherDefault.observe(viewLifecycleOwner) { isDefault ->
             if (binding.firstRunTips.isVisible) return@observe
             binding.setDefaultLauncher.isVisible = !isDefault && !prefs.hideSetDefaultLauncher
@@ -543,7 +554,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         val verticalGravity = prefs.homeVerticalAlignment
         binding.homeAppsLayout.gravity = horizontalGravity or verticalGravity
         binding.dateTimeLayout.gravity = horizontalGravity
-        homeAppViews.forEach { it.gravity = horizontalGravity or Gravity.CENTER_VERTICAL }
+        favorites.setAlignment(horizontalGravity)
     }
 
     private fun populateDateTime() {
@@ -561,82 +572,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.date.text = dateText.replace(".,", ",")
     }
 
-    private fun populateHomeScreen(appCountUpdated: Boolean) {
+    private fun populateHomeScreen() {
         if (_binding == null) return
-        if (appCountUpdated) {
-            homeAppViews.forEach { it.visibility = View.GONE }
-        }
         populateDateTime()
-
-        val count = prefs.homeAppsNum
-        for (i in 0 until count) {
-            val slot = i + 1
-            val tv = homeAppViews[i]
-            tv.visibility = View.VISIBLE
-            bindHomeSlot(tv, slot)
-        }
-    }
-
-    private fun bindHomeSlot(textView: TextView, slot: Int) {
-        val appName = prefs.getAppName(slot)
-        val pkg = prefs.getAppPackage(slot)
-        val userString = prefs.getAppUser(slot)
-        val isShortcut = prefs.getIsShortcut(slot)
-        val shortcutId = prefs.getShortcutId(slot)
-        val className = prefs.getAppActivityClassName(slot).ifBlank { null }
-
-        if (pkg.isEmpty() || !viewModel.isFavoritePresent(pkg, userString, isShortcut, shortcutId)) {
-            if (pkg.isNotEmpty()) prefs.clearHomeSlot(slot)
-            textView.text = ""
-            textView.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
-            homeIconJobs.remove(slot)?.cancel()
-            return
-        }
-
-        textView.text = appName
-        if (!prefs.showHomeAppIcons) {
-            textView.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
-            homeIconJobs.remove(slot)?.cancel()
-            return
-        }
-
-        val user = getUserHandleFromString(requireContext(), userString)
-        val pack = prefs.iconPack
-        val key = Icons.cacheKey(pack, pkg, className, user)
-        val sizePx = 38.dpToPx()
-        textView.compoundDrawablePadding = 18.dpToPx()
-
-        val cached = Icons.getCached(key)
-        if (cached != null) {
-            homeIconJobs.remove(slot)?.cancel()
-            textView.setCompoundDrawablesRelative(
-                Icons.sizedDrawable(resources, cached, sizePx),
-                null,
-                null,
-                null,
-            )
-            return
-        }
-
-        homeIconJobs.remove(slot)?.cancel()
-        homeIconJobs[slot] = viewLifecycleOwner.lifecycleScope.launch {
-            val bmp = Icons.load(
-                context = requireContext(),
-                packageName = pkg,
-                className = className,
-                user = user,
-                label = appName,
-                pack = pack,
-            )
-            if (_binding != null && prefs.getAppPackage(slot) == pkg) {
-                textView.setCompoundDrawablesRelative(
-                    Icons.sizedDrawable(resources, bmp, sizePx),
-                    null,
-                    null,
-                    null,
-                )
-            }
-        }
+        favorites.populate()
     }
 
     private fun homeAppClicked(slot: Int) {
@@ -736,41 +675,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         )
     }
 
-    private fun handleDeleteApp(appModel: AppModel) {
-        when (appModel) {
-            is AppModel.PinnedShortcut -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-                    requireContext().deletePinnedShortcut(appModel.appPackage, appModel.shortcutId, appModel.user)
-                }
-            }
-
-            is AppModel.App -> {
-                if (appModel.user != Process.myUserHandle()) {
-                    openAppInfo(requireContext(), appModel.user, appModel.appPackage)
-                } else if (requireContext().isSystemApp(appModel.appPackage, appModel.user)) {
-                    requireContext().showToast(R.string.system_app_cannot_delete)
-                    openAppInfo(requireContext(), appModel.user, appModel.appPackage)
-                } else {
-                    requireContext().uninstall(appModel.appPackage)
-                }
-            }
-
-            else -> Unit
-        }
-    }
-
-    private fun handleHideApp(appModel: AppModel) {
-        if (appModel is AppModel.PinnedShortcut) {
-            requireContext().showToast(R.string.cannot_hide_shortcut)
-            return
-        }
-        val user = appModel.user ?: Process.myUserHandle()
-        val updated = prefs.hiddenApps.toMutableSet()
-        updated.add("${appModel.appPackage}|$user")
-        prefs.hiddenApps = updated
-        viewModel.reloadApps()
-    }
-
     private fun isSearchComposing(): Boolean {
         val text = searchTextView?.text as? Spannable ?: return false
         val start = BaseInputConnection.getComposingSpanStart(text)
@@ -786,7 +690,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 else -> @Suppress("DEPRECATION") subtype.locale
             }
             lang.startsWith("zh") || lang.startsWith("ja") || lang.startsWith("ko")
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("isSearchComposing", e)
             false
         }
         cachedIsCjkKeyboard = result
@@ -794,12 +699,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun getHomeSwipeListener(context: Context): View.OnTouchListener =
-        object : OnSwipeTouchListener(context) {
+        object : SwipeTouchListener(context, binding.homeContainer) {
             override fun onSwipeLeft() = openSwipeLeftApp()
             override fun onSwipeRight() = openSwipeRightApp()
             override fun onSwipeUp() = openDrawer(Constants.FLAG_LAUNCH_APP)
             override fun onSwipeDown() = expandNotificationDrawer(requireContext())
-            override fun onLongClick() {
+            override fun onLongClick(view: View) {
                 prefs.firstSettingsOpen = false
                 binding.firstRunTips.visibility = View.GONE
                 (activity as? MainActivity)?.openSettings()
@@ -807,7 +712,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         }
 
     private fun getHomeItemSwipeListener(context: Context, view: View): View.OnTouchListener =
-        object : ViewSwipeTouchListener(context, view) {
+        object : SwipeTouchListener(context, view, showPressed = true) {
             override fun onSwipeLeft() = openSwipeLeftApp()
             override fun onSwipeRight() = openSwipeRightApp()
             override fun onSwipeUp() = openDrawer(Constants.FLAG_LAUNCH_APP)
@@ -822,8 +727,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         }
 
     override fun onDestroyView() {
-        homeIconJobs.values.forEach { it.cancel() }
-        homeIconJobs.clear()
         searchTextView = null
         _binding = null
         super.onDestroyView()

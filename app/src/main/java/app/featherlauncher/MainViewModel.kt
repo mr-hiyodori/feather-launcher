@@ -1,7 +1,6 @@
 package app.featherlauncher
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -14,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
+import app.featherlauncher.data.shortcutIdentity
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.SingleLiveEvent
 import app.featherlauncher.helper.getPrivateSpaceApps
@@ -22,6 +22,7 @@ import app.featherlauncher.helper.isDefaultLauncher
 import app.featherlauncher.helper.isPackageInstalled
 import app.featherlauncher.helper.isPrivateSpaceLocked
 import app.featherlauncher.helper.loadAllApps
+import app.featherlauncher.helper.logFailure
 import app.featherlauncher.helper.showToast
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,6 +64,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var pinnedShortcutKeys: Set<String> = emptySet()
 
+    /** Uninstalled "pkg|userString" keys whose Home slots are cleared once a reload confirms they are gone. */
+    private val removedApps = HashSet<String>()
+
     fun ensureLoaded() {
         if (!loaded) reloadApps(debounceMs = 0L)
     }
@@ -71,27 +75,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reloadJob?.cancel()
         reloadJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
-            val result = loadAllApps(appContext, prefs)
+            // A failed read says nothing about which apps exist, so keep showing the previous list.
+            val result = loadAllApps(appContext, prefs) ?: return@launch
 
             val appsKeys = HashSet<String>(result.regular.size + result.hidden.size)
             val shortcutKeys = HashSet<String>()
-            for (item in result.regular) {
+            for (item in result.regular + result.hidden) {
                 when (item) {
                     is AppModel.App -> appsKeys.add("${item.appPackage}|${item.user}")
                     is AppModel.PinnedShortcut -> shortcutKeys.add(item.identity)
                     else -> Unit
                 }
             }
-            for (item in result.hidden) {
-                if (item is AppModel.App) appsKeys.add("${item.appPackage}|${item.user}")
-            }
             installedAppKeys = appsKeys
             pinnedShortcutKeys = shortcutKeys
             loaded = true
 
-            appList.value = result.regular
+            for (key in removedApps) {
+                if (key !in appsKeys) prefs.clearPackageSlots(key.substringBefore('|'), key.substringAfter('|'))
+            }
+            removedApps.clear()
+
             hiddenApps.value = result.hidden
-            refreshHome.value = false
+            appList.value = result.regular
 
             // Gently rasterize icons into the bounded memory cache off the main thread.
             Icons.prewarm(appContext, viewModelScope, result.regular)
@@ -104,31 +110,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reloadApps(debounceMs = 150L)
     }
 
+    fun onPackageRemoved(packageName: String, user: UserHandle) {
+        removedApps.add("$packageName|$user")
+        onPackageChanged(packageName)
+    }
+
+    /**
+     * Apps publish shortcuts often (chat apps do it per conversation), but only pinned ones are listed
+     * here, so reload only when the set of pinned shortcuts really changed.
+     */
+    fun onShortcutsChanged(packageName: String, pinnedIds: List<String>, user: UserHandle) {
+        val current = pinnedIds.mapTo(HashSet()) { shortcutIdentity(packageName, it, user.toString()) }
+        val known = pinnedShortcutKeys.filterTo(HashSet()) {
+            it.startsWith("$packageName|") && it.endsWith("|$user")
+        }
+        if (current != known) reloadApps(debounceMs = 150L)
+    }
+
     fun reloadPrivateSpace() {
         privateSpaceJob?.cancel()
         privateSpaceJob = viewModelScope.launch {
             val handle = getPrivateSpaceUserHandle(appContext)
-            privateSpaceAvailable.value = handle != null
-            if (handle != null) {
-                val locked = isPrivateSpaceLocked(appContext, handle)
-                privateSpaceLocked.value = locked
-                privateSpaceApps.value = if (locked) emptyList() else getPrivateSpaceApps(appContext, prefs)
-            } else {
-                privateSpaceLocked.value = true
-                privateSpaceApps.value = emptyList()
-            }
+            val locked = handle == null || isPrivateSpaceLocked(appContext, handle)
+            val apps = if (locked) emptyList() else getPrivateSpaceApps(appContext, prefs)
+            privateSpaceAvailable.setIfChanged(handle != null)
+            privateSpaceLocked.setIfChanged(locked)
+            privateSpaceApps.setIfChanged(apps)
         }
+    }
+
+    private fun <T> MutableLiveData<T>.setIfChanged(newValue: T) {
+        if (value != newValue) value = newValue
     }
 
     /** Zero-IPC check once cached; falls back to PackageManager only before initial load completes. */
     fun isFavoritePresent(packageName: String, userString: String, isShortcut: Boolean, shortcutId: String): Boolean {
         if (packageName.isEmpty()) return false
-        if (!loaded) return true // Don't wipe favorites before initial load completes
+        if (!loaded) return true
         val normalizedUser = userString.ifEmpty { android.os.Process.myUserHandle().toString() }
         return if (isShortcut) {
             pinnedShortcutKeys.contains("$packageName|$shortcutId|$normalizedUser")
         } else {
-            installedAppKeys.contains("$packageName|$normalizedUser")
+            installedAppKeys.contains("$packageName|$normalizedUser") ||
+                privateSpaceApps.value.orEmpty().any {
+                    it.appPackage == packageName && it.user.toString() == normalizedUser
+                }
         }
     }
 
@@ -257,6 +283,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun launchShortcut(appModel: AppModel.PinnedShortcut) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+            appContext.showToast(R.string.unable_to_open_shortcut)
+            return
+        }
         val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val query = LauncherApps.ShortcutQuery().apply {
             setPackage(appModel.appPackage)
@@ -270,39 +300,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             launcher.startShortcut(shortcut, null, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("launchShortcut", e)
             appContext.showToast(R.string.unable_to_open_shortcut)
         }
     }
 
     private fun launchApp(packageName: String, activityClassName: String?, userHandle: UserHandle) {
-        val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-        val activityInfo = launcher.getActivityList(packageName, userHandle)
-        val isActivityValid = !activityClassName.isNullOrBlank() &&
-            activityInfo.any { it.componentName.className == activityClassName }
-
-        val component = if (isActivityValid) {
-            ComponentName(packageName, activityClassName!!)
-        } else {
-            when (activityInfo.size) {
-                0 -> {
-                    appContext.showToast(R.string.app_not_found)
-                    return
-                }
-                1 -> ComponentName(packageName, activityInfo[0].name)
-                else -> ComponentName(packageName, activityInfo.last().name)
-            }.also { prefs.updateAppActivityClassName(packageName, it.className) }
-        }
-
         try {
-            launcher.startMainActivity(component, userHandle, null, null)
-        } catch (_: SecurityException) {
-            try {
-                launcher.startMainActivity(component, android.os.Process.myUserHandle(), null, null)
-            } catch (_: Exception) {
-                appContext.showToast(R.string.unable_to_open_app)
+            val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+            val activities = launcher.getActivityList(packageName, userHandle).map { it.componentName }
+            val component = activities.firstOrNull { it.className == activityClassName }
+                ?: activities.lastOrNull()?.also { prefs.updateAppActivityClassName(packageName, it.className) }
+            if (component == null) {
+                appContext.showToast(R.string.app_not_found)
+                return
             }
-        } catch (_: Exception) {
+            launcher.startMainActivity(component, userHandle, null, null)
+        } catch (e: Exception) {
+            logFailure("launchApp", e)
             appContext.showToast(R.string.unable_to_open_app)
         }
     }
@@ -312,13 +328,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appContext.startActivity(
                 Intent("android.settings.PRIVATE_SPACE_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("openPrivateSpaceSettings", e)
             try {
                 appContext.startActivity(
                     Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure("openPrivateSpaceSettings", e)
                 appContext.showToast(R.string.unable_to_open_app)
             }
         }
@@ -331,7 +349,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isPrivateSpaceToggling = true
             val userManager = appContext.getSystemService(Context.USER_SERVICE) as UserManager
             userManager.requestQuietModeEnabled(!userManager.isQuietModeEnabled(handle), handle)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("togglePrivateSpaceLock", e)
             isPrivateSpaceToggling = false
         }
     }
@@ -346,7 +365,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         prefs.clockAppUser = android.os.Process.myUserHandle().toString()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure("setDefaultClockApp", e)
             }
         }
     }

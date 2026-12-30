@@ -5,7 +5,6 @@ object Constants {
     object Key {
         const val FLAG = "flag"
         const val RENAME = "rename"
-        const val INITIAL_LETTER = "initial_letter"
     }
 
     object DateTime {
@@ -58,7 +57,6 @@ object Constants {
 
     const val REQUEST_CODE_LAUNCHER_SELECTOR = 678
 
-    const val LONG_PRESS_DELAY_MS = 450L
     const val ONE_HOUR_IN_MILLIS = 3600000L
     const val MIN_ANIM_REFRESH_RATE = 30f
 }

@@ -143,6 +143,40 @@ class Prefs(context: Context) {
         }
     }
 
+    /** Empties the Home slots of an uninstalled app, including shortcuts that belonged to it. */
+    fun clearPackageSlots(packageName: String, user: String) {
+        for (slot in HOME_SLOTS) {
+            if (getAppPackage(slot) == packageName && getAppUser(slot) == user) clearHomeSlot(slot)
+        }
+    }
+
+    fun clearShortcutSlots(packageName: String, shortcutId: String, user: String) {
+        for (slot in HOME_SLOTS) {
+            if (getIsShortcut(slot) && getAppPackage(slot) == packageName &&
+                getShortcutId(slot) == shortcutId && getAppUser(slot) == user
+            ) clearHomeSlot(slot)
+        }
+    }
+
+    /**
+     * Carries a rename over to Home and the swipe apps. Only names still equal to [oldLabel] change,
+     * so a name the user gave one Home slot is kept.
+     */
+    fun renameSavedApp(packageName: String, shortcutId: String?, oldLabel: String, newLabel: String) {
+        val id = shortcutId.orEmpty()
+        for (slot in HOME_SLOTS) {
+            if (getAppPackage(slot) == packageName && getShortcutId(slot) == id && getAppName(slot) == oldLabel) {
+                setAppName(slot, newLabel)
+            }
+        }
+        if (appPackageSwipeLeft == packageName && shortcutIdSwipeLeft == id && appNameSwipeLeft == oldLabel) {
+            appNameSwipeLeft = newLabel
+        }
+        if (appPackageSwipeRight == packageName && shortcutIdSwipeRight == id && appNameSwipeRight == oldLabel) {
+            appNameSwipeRight = newLabel
+        }
+    }
+
     fun clearHomeSlot(slot: Int) {
         prefs.edit {
             putString("APP_NAME_$slot", "")
@@ -228,7 +262,7 @@ class Prefs(context: Context) {
         set(value) = prefs.edit { putString(CALENDAR_APP_CLASS_NAME, value ?: "") }
 
     fun updateAppActivityClassName(packageName: String, activityClassName: String) {
-        for (i in 1..8) {
+        for (i in HOME_SLOTS) {
             if (getAppPackage(i) == packageName) setAppActivityClassName(i, activityClassName)
         }
         if (clockAppPackage == packageName) clockAppClassName = activityClassName
@@ -244,6 +278,7 @@ class Prefs(context: Context) {
         prefs.edit { putString("RENAME_$identifier", renameLabel) }
 
     companion object {
+        private val HOME_SLOTS = 1..8
         private const val PREFS_FILENAME = "app.featherlauncher"
         private const val FIRST_OPEN = "FIRST_OPEN"
         private const val FIRST_SETTINGS_OPEN = "FIRST_SETTINGS_OPEN"

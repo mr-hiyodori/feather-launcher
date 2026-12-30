@@ -25,11 +25,11 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.data.shortcutIdentity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.Collator
 import kotlin.math.pow
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 fun Context.showToast(message: String?, duration: Int = Toast.LENGTH_SHORT) {
     if (message.isNullOrBlank()) return
@@ -52,7 +52,7 @@ data class LoadedApps(
 suspend fun loadAllApps(
     context: Context,
     prefs: Prefs,
-): LoadedApps = withContext(Dispatchers.IO) {
+): LoadedApps? = withContext(Dispatchers.IO) {
     val regular = ArrayList<AppModel>(96)
     val hidden = ArrayList<AppModel>(8)
 
@@ -93,7 +93,9 @@ suspend fun loadAllApps(
         val comparator = compareBy<AppModel, Any>(collator) { it.appLabel }
         regular.sortWith(comparator)
         hidden.sortWith(comparator)
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("loadAllApps", e)
+        return@withContext null
     }
     LoadedApps(regular = regular, hidden = hidden)
 }
@@ -136,7 +138,8 @@ private fun getPinnedShortcuts(
                     )
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("getPinnedShortcuts", e)
         }
     }
     return pinned
@@ -147,7 +150,8 @@ fun isPrivateSpaceProfile(context: Context, userHandle: UserHandle): Boolean {
     return try {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         launcherApps.getLauncherUserInfo(userHandle)?.userType == "android.os.usertype.profile.PRIVATE"
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("isPrivateSpaceProfile", e)
         false
     }
 }
@@ -156,7 +160,8 @@ fun isPrivateSpaceLocked(context: Context, userHandle: UserHandle): Boolean {
     return try {
         val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
         userManager.isQuietModeEnabled(userHandle)
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("isPrivateSpaceLocked", e)
         true
     }
 }
@@ -196,7 +201,8 @@ suspend fun getPrivateSpaceApps(
             )
         }
         appList.sortWith(compareBy(collator) { it.appLabel })
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("getPrivateSpaceApps", e)
     }
     appList
 }
@@ -218,11 +224,12 @@ fun getDefaultLauncherPackage(context: Context): String {
 }
 
 fun openAppInfo(context: Context, userHandle: UserHandle, packageName: String) {
-    val launcher = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-    val component = launcher.getActivityList(packageName, userHandle).firstOrNull()?.componentName
-    if (component != null) {
+    try {
+        val launcher = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        val component = launcher.getActivityList(packageName, userHandle).first().componentName
         launcher.startAppDetailsActivity(component, userHandle, null, null)
-    } else {
+    } catch (e: Exception) {
+        logFailure("openAppInfo", e)
         context.showToast(R.string.unable_to_open_app_info)
     }
 }
@@ -233,40 +240,37 @@ fun expandNotificationDrawer(context: Context) {
         val statusBarService = context.getSystemService("statusbar")
         val statusBarManager = Class.forName("android.app.StatusBarManager")
         statusBarManager.getMethod("expandNotificationsPanel").invoke(statusBarService)
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("expandNotificationDrawer", e)
     }
 }
 
-fun openDialerApp(context: Context) {
+/** Starts [intent], telling the user when nothing on the phone can handle it. */
+fun Context.startOrToast(intent: Intent) {
     try {
-        context.startActivity(Intent(Intent.ACTION_DIAL))
-    } catch (_: Exception) {
+        startActivity(intent)
+    } catch (e: Exception) {
+        logFailure("startActivity ${intent.action}", e)
+        showToast(R.string.unable_to_open_app)
     }
 }
 
-fun openCameraApp(context: Context) {
-    try {
-        context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-    } catch (_: Exception) {
-    }
-}
+fun openDialerApp(context: Context) = context.startOrToast(Intent(Intent.ACTION_DIAL))
 
-fun openAlarmApp(context: Context) {
-    try {
-        context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS))
-    } catch (_: Exception) {
-    }
-}
+fun openCameraApp(context: Context) =
+    context.startOrToast(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
 
+fun openAlarmApp(context: Context) = context.startOrToast(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
+// Lint also matches our own disabled FakeHomeActivity here; the calendar category rules it out.
+@SuppressLint("UnsafeImplicitIntentLaunch")
 fun openCalendar(context: Context) {
     try {
         val calendarUri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build()
         context.startActivity(Intent(Intent.ACTION_VIEW, calendarUri))
-    } catch (_: Exception) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
-        } catch (_: Exception) {
-        }
+    } catch (e: Exception) {
+        logFailure("openCalendar", e)
+        context.startOrToast(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
     }
 }
 
@@ -293,14 +297,15 @@ fun Context.isSystemApp(packageName: String, user: UserHandle? = null): Boolean 
         }
         (info.flags and ApplicationInfo.FLAG_SYSTEM != 0) ||
             (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0)
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        logFailure("isSystemApp", e)
         false
     }
 }
 
 fun Context.uninstall(packageName: String) {
     val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
-    startActivity(intent)
+    startOrToast(intent)
 }
 
 @ColorInt
@@ -314,16 +319,20 @@ fun Context.getColorFromAttr(
 }
 
 @RequiresApi(Build.VERSION_CODES.N_MR1)
-fun Context.deletePinnedShortcut(packageName: String, shortcutIdToDelete: String, user: UserHandle) {
+fun Context.deletePinnedShortcut(packageName: String, shortcutIdToDelete: String, user: UserHandle): Boolean {
     val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
     val query = LauncherApps.ShortcutQuery().apply {
         setPackage(packageName)
         setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
     }
-    try {
-        val pinned = launcherApps.getShortcuts(query, user) ?: return
+    return try {
+        val pinned = launcherApps.getShortcuts(query, user).orEmpty()
         val remaining = pinned.filter { it.id != shortcutIdToDelete }.map { it.id }
         launcherApps.pinShortcuts(packageName, remaining, user)
-    } catch (_: Exception) {
+        true
+    } catch (e: Exception) {
+        logFailure("deletePinnedShortcut", e)
+        showToast(R.string.unable_to_delete_shortcut)
+        false
     }
 }

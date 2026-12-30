@@ -1,16 +1,17 @@
 package app.featherlauncher.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.os.UserHandle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.Filter
-import android.widget.Filterable
+import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -18,21 +19,22 @@ import androidx.recyclerview.widget.RecyclerView
 import app.featherlauncher.R
 import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
+import app.featherlauncher.data.LabelSearch
 import app.featherlauncher.databinding.AdapterAppDrawerBinding
 import app.featherlauncher.databinding.AdapterPrivateSpaceHeaderBinding
 import app.featherlauncher.databinding.AdapterSectionHeaderBinding
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.hideKeyboard
 import app.featherlauncher.helper.isSystemApp
+import app.featherlauncher.helper.logFailure
 import app.featherlauncher.helper.showKeyboard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.text.Normalizer
 
 class AppDrawerAdapter(
     private var flag: Int,
-    private val appLabelGravity: Int,
+    private var appLabelGravity: Int,
     private val showIcons: Boolean,
     private val iconPack: String,
     private val iconScope: CoroutineScope,
@@ -43,7 +45,7 @@ class AppDrawerAdapter(
     private val appRenameListener: (AppModel, String) -> Unit,
     private val privateSpaceToggleListener: () -> Unit = {},
     private val privateSpaceSettingsListener: () -> Unit = {},
-) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK), Filterable {
+) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
     companion object {
         const val VIEW_TYPE_APP = 0
@@ -63,19 +65,19 @@ class AppDrawerAdapter(
         setHasStableIds(true)
     }
 
-    private var autoLaunch = true
-    var allowAutoLaunch = true
-    private val diacriticsRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
-    private val separatorsRegex = Regex("[-_+,.`'\\s\\p{Z}]")
-    private val appFilter = createAppFilter()
     private val myUserHandle = android.os.Process.myUserHandle()
 
     private var fullIndexedList: List<AppModel> = emptyList()
-    private var searchableApps: List<AppModel> = emptyList()
-    private var currentDisplayed: List<AppModel> = emptyList()
+    private var search = LabelSearch(emptyList<AppModel>()) { it.appLabel }
 
     fun updateFlag(newFlag: Int) {
         flag = newFlag
+    }
+
+    fun updateLabelGravity(gravity: Int) {
+        if (appLabelGravity == gravity) return
+        appLabelGravity = gravity
+        notifyDataSetChanged()
     }
 
     override fun getItemId(position: Int): Long =
@@ -139,67 +141,25 @@ class AppDrawerAdapter(
         super.onViewRecycled(holder)
     }
 
-    override fun getFilter(): Filter = appFilter
-
-    private fun createAppFilter(): Filter = object : Filter() {
-        override fun performFiltering(charSearch: CharSequence?): FilterResults {
-            autoLaunch = allowAutoLaunch && (charSearch?.startsWith(" ")?.not() ?: true)
-            val filtered: List<AppModel> = if (charSearch.isNullOrBlank()) {
-                fullIndexedList
-            } else {
-                searchableApps.filter { app -> appLabelMatches(app.appLabel, charSearch) }
-            }
-            return FilterResults().apply { values = filtered }
-        }
-
-        @Suppress("UNCHECKED_CAST")
-        override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
-            val items = (results?.values as? List<AppModel>) ?: return
-            currentDisplayed = items
-            submitList(items) {
-                if (!constraint.isNullOrBlank()) autoLaunch()
-            }
-        }
-    }
-
-    private fun autoLaunch() {
-        if (currentDisplayed.size == 1 &&
-            autoLaunch &&
-            flag == Constants.FLAG_LAUNCH_APP
-        ) {
-            val only = currentDisplayed[0]
-            if (only is AppModel.App || only is AppModel.PinnedShortcut) {
-                appClickListener(only)
-            }
-        }
-    }
-
-    private fun appLabelMatches(appLabel: String, charSearch: CharSequence): Boolean {
-        if (appLabel.contains(charSearch.trim(), ignoreCase = true)) return true
-        val query = charSearch.normalizeForSearch()
-        return query.isNotEmpty() && appLabel.normalizeForSearch().contains(query, ignoreCase = true)
-    }
-
-    private fun CharSequence.normalizeForSearch(): String =
-        Normalizer.normalize(this, Normalizer.Form.NFD)
-            .replace(diacriticsRegex, "")
-            .replace(separatorsRegex, "")
-
-    fun setIndexedList(items: List<AppModel>, query: CharSequence? = null) {
+    /** Replaces the list. A search in progress is re-applied, but never launches an app by itself. */
+    fun setIndexedList(items: List<AppModel>, query: CharSequence? = null, onShown: (() -> Unit)? = null) {
         fullIndexedList = items
-        searchableApps = items.filter { it is AppModel.App || it is AppModel.PinnedShortcut }
-        if (query.isNullOrBlank()) {
-            currentDisplayed = items
-            submitList(items)
-        } else {
-            filter.filter(query)
-        }
+        val apps = items.filter { it is AppModel.App || it is AppModel.PinnedShortcut }
+        search = LabelSearch(apps) { it.appLabel }
+        submitList(resultsFor(query)) { onShown?.invoke() }
     }
 
-    fun launchFirstInList() {
-        val first = currentDisplayed.firstOrNull { it is AppModel.App || it is AppModel.PinnedShortcut }
-        if (first != null) appClickListener(first)
+    /** Shows the matches for [query] and returns them, so callers never act on an older result. */
+    fun filter(query: CharSequence?): List<AppModel> = resultsFor(query).also { submitList(it) }
+
+    fun launchFirstMatch(query: CharSequence?): Boolean {
+        val first = search.matches(query ?: "").firstOrNull() ?: return false
+        appClickListener(first)
+        return true
     }
+
+    private fun resultsFor(query: CharSequence?): List<AppModel> =
+        if (query.isNullOrBlank()) fullIndexedList else search.matches(query)
 
     class SectionHeaderViewHolder(private val binding: AdapterSectionHeaderBinding) :
         RecyclerView.ViewHolder(binding.root) {
@@ -266,7 +226,7 @@ class AppDrawerAdapter(
             appTitle.visibility = View.VISIBLE
 
             appTitle.text = if (appModel.isNew) "${appModel.appLabel} •" else appModel.appLabel
-            appTitle.gravity = appLabelGravity
+            alignRow(appLabelGravity)
 
             val user = appModel.user ?: myUserHandle
             otherProfileIndicator.isVisible = user != myUserHandle
@@ -369,6 +329,28 @@ class AppDrawerAdapter(
             appHide.setOnClickListener { appHideListener(appModel) }
         }
 
+        /** Keeps the icon next to its name: mirrored for right alignment, grouped for center. */
+        @SuppressLint("RtlHardcoded")
+        private fun alignRow(gravity: Int) = with(binding) {
+            val centered = gravity == Gravity.CENTER
+            appRow.layoutDirection = when {
+                gravity != Gravity.END -> View.LAYOUT_DIRECTION_INHERIT
+                itemView.layoutDirection == View.LAYOUT_DIRECTION_RTL -> View.LAYOUT_DIRECTION_LTR
+                else -> View.LAYOUT_DIRECTION_RTL
+            }
+            appRow.gravity = if (centered) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            // Names keep their own reading direction, so the mirrored row needs an absolute side.
+            appTitle.gravity = if (appRow.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.RIGHT else Gravity.LEFT
+            appTitle.textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+            val params = appTitle.layoutParams as LinearLayout.LayoutParams
+            val weight = if (centered) 0f else 1f
+            if (params.weight != weight) {
+                params.weight = weight
+                params.width = if (centered) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+                appTitle.layoutParams = params
+            }
+        }
+
         private fun commitRename(
             appModel: AppModel,
             user: UserHandle,
@@ -397,7 +379,8 @@ class AppDrawerAdapter(
                     val pm = context.packageManager
                     pm.getApplicationLabel(pm.getApplicationInfo(appPackage, 0)).toString()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure("getOriginalAppName", e)
                 ""
             }
         }

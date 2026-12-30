@@ -1,8 +1,6 @@
 package app.featherlauncher.ui
 
-import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -20,14 +18,10 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentAppDrawerBinding
-import app.featherlauncher.helper.deletePinnedShortcut
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.hideKeyboard
 import app.featherlauncher.helper.isEinkDisplay
-import app.featherlauncher.helper.isSystemApp
-import app.featherlauncher.helper.openAppInfo
-import app.featherlauncher.helper.showToast
-import app.featherlauncher.helper.uninstall
+import app.featherlauncher.helper.logFailure
 
 /**
  * Lightweight standalone picker fragment used from Settings (hidden apps, swipe shortcuts).
@@ -68,9 +62,11 @@ class AppDrawerFragment : BaseFragment() {
         try {
             binding.search.findViewById<TextView>(androidx.appcompat.R.id.search_src_text)?.gravity =
                 prefs.appLabelAlignment
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("onViewCreated", e)
         }
 
+        val actions = AppActions(requireContext(), prefs, viewModel)
         adapter = AppDrawerAdapter(
             flag = flag,
             appLabelGravity = prefs.appLabelAlignment,
@@ -82,54 +78,16 @@ class AppDrawerFragment : BaseFragment() {
                 parentFragmentManager.popBackStack()
             },
             appInfoListener = { appModel ->
-                openAppInfo(requireContext(), appModel.user ?: Process.myUserHandle(), appModel.appPackage)
+                actions.showInfo(appModel)
                 parentFragmentManager.popBackStack()
             },
-            appDeleteListener = { appModel ->
-                when (appModel) {
-                    is AppModel.PinnedShortcut -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-                            requireContext().deletePinnedShortcut(appModel.appPackage, appModel.shortcutId, appModel.user)
-                        }
-                    }
-
-                    is AppModel.App -> {
-                        if (appModel.user != Process.myUserHandle() ||
-                            requireContext().isSystemApp(appModel.appPackage, appModel.user)
-                        ) {
-                            openAppInfo(requireContext(), appModel.user, appModel.appPackage)
-                        } else {
-                            requireContext().uninstall(appModel.appPackage)
-                        }
-                    }
-
-                    else -> Unit
-                }
-            },
+            appDeleteListener = actions::delete,
             appHideListener = { appModel ->
-                if (appModel is AppModel.PinnedShortcut) return@AppDrawerAdapter
-                val user = appModel.user ?: Process.myUserHandle()
-                val updated = prefs.hiddenApps.toMutableSet()
-                if (flag == Constants.FLAG_HIDDEN_APPS) {
-                    updated.remove("${appModel.appPackage}|$user")
-                } else {
-                    updated.add("${appModel.appPackage}|$user")
-                }
-                prefs.hiddenApps = updated
-                viewModel.reloadApps()
-                if (flag == Constants.FLAG_HIDDEN_APPS && updated.isEmpty()) {
-                    parentFragmentManager.popBackStack()
-                }
+                val showingHidden = flag == Constants.FLAG_HIDDEN_APPS
+                val noneHidden = actions.setHidden(appModel, hidden = !showingHidden)
+                if (showingHidden && noneHidden) parentFragmentManager.popBackStack()
             },
-            appRenameListener = { appModel, renameLabel ->
-                val id = when (appModel) {
-                    is AppModel.PinnedShortcut -> appModel.identity
-                    is AppModel.App -> appModel.appPackage
-                    else -> return@AppDrawerAdapter
-                }
-                prefs.setAppRenameLabel(id, renameLabel)
-                viewModel.reloadApps()
-            },
+            appRenameListener = actions::rename,
         )
 
         linearLayoutManager = LinearLayoutManager(requireContext()).apply {
@@ -155,12 +113,12 @@ class AppDrawerFragment : BaseFragment() {
 
         binding.search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
-                adapter.launchFirstInList()
+                adapter.launchFirstMatch(query)
                 return true
             }
 
             override fun onQueryTextChange(newText: String): Boolean {
-                adapter.filter.filter(newText)
+                adapter.filter(newText)
                 return true
             }
         })
@@ -173,6 +131,8 @@ class AppDrawerFragment : BaseFragment() {
             }
 
             override fun onLetterSelected(letter: Char) {
+                // Letters point into the full list, so leave any search first.
+                if (!binding.search.query.isNullOrEmpty()) binding.search.setQuery("", false)
                 val pos = AlphabetIndex.resolvePosition(currentIndex, letter) ?: return
                 linearLayoutManager.scrollToPositionWithOffset(pos, 10.dpToPx())
             }

@@ -271,9 +271,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             }
             if (prefs.appTheme != mode) {
-                prefs.appTheme = mode
-                AppCompatDelegate.setDefaultNightMode(mode)
-                requireActivity().recreate()
+                (activity as? MainActivity)?.setAppTheme(mode)
             }
         }
     }

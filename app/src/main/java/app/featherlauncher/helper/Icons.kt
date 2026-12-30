@@ -17,6 +17,7 @@ import androidx.core.content.res.ResourcesCompat
 import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,7 +26,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
-import kotlin.math.abs
 
 /**
  * Memory-bounded, async bitmap icon cache.
@@ -200,7 +200,8 @@ object Icons {
             var id = resources.getIdentifier(drawableName, "drawable", pack)
             if (id == 0) id = resources.getIdentifier(drawableName, "mipmap", pack)
             if (id == 0) null else ResourcesCompat.getDrawable(resources, id, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("packIcon", e)
             null
         }
     }
@@ -217,7 +218,8 @@ object Icons {
             val match = activities.firstOrNull { className.isNullOrEmpty() || it.componentName.className == className }
                 ?: activities.firstOrNull()
             match?.getIcon(context.resources.displayMetrics.densityDpi)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure("systemIcon", e)
             null
         }
     }
@@ -274,7 +276,8 @@ object Icons {
                     parser.close()
                 }
                 result
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure("appFilter", e)
                 AppFilter()
             }
             filter = parsed
