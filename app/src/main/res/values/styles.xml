@@ -36,9 +36,10 @@
         <item name="primaryShadeColor">@color/blackInverseTrans10</item>
         <item name="primaryShadeDarkColor">@color/blackInverseTrans25</item>
         <item name="drawerScrimColor">@color/drawerScrimLight</item>
+        <item name="settingsBgColor">@color/settingsBgLight</item>
         <item name="dialogShadeColor">@color/blackInverseTrans80</item>
 
-        <item name="mainFontFamily">sans-serif-light</item>
+        <item name="mainFontFamily">sans-serif</item>
 
         <item name="popupMenuStyle">@style/OlPopupMenu</item>
         <item name="textAppearanceLargePopupMenu">@style/OlPopupMenuText</item>
@@ -69,7 +70,7 @@
 
     <style name="AppSearchText" parent="Widget.AppCompat.SearchView">
         <item name="android:maxLength">120</item>
-        <item name="android:textSize">@dimen/text_large</item>
+        <item name="android:textSize">20sp</item>
         <item name="android:textColor">?attr/primaryColor</item>
         <item name="android:editTextColor">?attr/primaryColor</item>
         <item name="android:textColorHint">?attr/primaryColorTrans50</item>
@@ -90,6 +91,10 @@
 
     <style name="TextLarge" parent="TextDefault">
         <item name="android:textSize">@dimen/text_large</item>
+    </style>
+
+    <style name="TextAppLabel" parent="TextDefault">
+        <item name="android:textSize">17.5sp</item>
     </style>
 
     <style name="TextMedium" parent="TextDefault">

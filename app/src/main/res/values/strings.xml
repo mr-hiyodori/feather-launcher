@@ -38,6 +38,7 @@
     <string name="navigation">Navigation</string>
     <string name="alphabet_bar">Alphabet scrubber</string>
     <string name="alphabet_bar_both">Home &amp; Drawer</string>
+    <string name="alphabet_bar_auto_hide">Auto-hide</string>
     <string name="alphabet_bar_drawer_only">Drawer only</string>
     <string name="section_headers">Letter headers</string>
     <string name="haptic_feedback">Scrub haptics</string>

@@ -81,6 +81,20 @@ class AlphabetIndexTest {
     }
 
     @Test
+    fun `itemsForLetter isolates only the active section for scrub focus mode`() {
+        val apps = listOf("1Password", "Anki", "Aurora", "Camera", "Maps")
+        val indexed = AlphabetIndex.indexSorted(
+            entries = apps,
+            includeSectionHeaders = true,
+            labelOf = { it },
+            createHeader = { "HDR:$it" },
+        )
+        assertEquals(listOf("HDR:A", "Anki", "Aurora"), AlphabetIndex.itemsForLetter(indexed, 'A'))
+        assertEquals(listOf("HDR:M", "Maps"), AlphabetIndex.itemsForLetter(indexed, 'M'))
+        assertTrue(AlphabetIndex.itemsForLetter(indexed, 'Z').isEmpty())
+    }
+
+    @Test
     fun `build handles empty list and private space header cleanly`() {
         val empty = AlphabetIndex.build(emptyList(), includeSectionHeaders = true)
         assertTrue(empty.items.isEmpty())

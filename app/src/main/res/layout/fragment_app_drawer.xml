@@ -3,7 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/drawerScrimColor">
+    android:background="?attr/settingsBgColor"
+    android:clickable="true"
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -44,7 +46,7 @@
 
     <app.featherlauncher.ui.AlphabetWaveView
         android:id="@+id/alphabetWave"
-        android:layout_width="112dp"
+        android:layout_width="148dp"
         android:layout_height="match_parent"
         android:layout_gravity="end" />
 

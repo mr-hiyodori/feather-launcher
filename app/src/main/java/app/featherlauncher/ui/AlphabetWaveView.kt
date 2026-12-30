@@ -23,12 +23,16 @@ import kotlin.math.abs
 import kotlin.math.cos
 
 /**
- * Niagara-inspired right-edge alphabet scrubber with raised-cosine wave physics,
- * inline floating preview badge, haptic ticks, and Android 10+ gesture exclusion.
+ * Niagara-inspired right-edge Alphabet Wave Scrubber.
  *
- * Only the rightmost [touchStripWidthPx] intercepts ACTION_DOWN so the wider canvas
- * can render the leftward wave arc and preview disc without clipping or blocking
- * touches over the app list underneath.
+ * Proportions grounded in ergonomic one-handed study:
+ * - Compact lower-right thumb-zone rail (~21dp per letter, anchored in the natural thumb arc)
+ *   so every letter from ★ to Z is reachable without shifting grip.
+ * - Wide sweeping raised-cosine wave arc (~176dp radius, ~66dp peak leftward bow) keeping
+ *   letters crisp and uniform while curving gracefully around the thumb.
+ * - Soft translucent floating preview disc centered inside the concave wave pocket.
+ * - Optional auto-hide at rest (invisible until touched, then fans smoothly into the wave).
+ * - Android 10+ 200dp system gesture exclusion centered on the thumb zone.
  */
 class AlphabetWaveView @JvmOverloads constructor(
     context: Context,
@@ -44,6 +48,13 @@ class AlphabetWaveView @JvmOverloads constructor(
 
     var listener: Listener? = null
     var hapticEnabled: Boolean = true
+    var autoHideAtRest: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     var showHomeAnchor: Boolean = true
         set(value) {
             if (field != value) {
@@ -55,30 +66,31 @@ class AlphabetWaveView @JvmOverloads constructor(
     private var sectionLetters: List<Char> = emptyList()
     private var entries: List<Char> = emptyList()
 
-    private val touchStripWidthPx = 42f.dpToPx()
-    private val restRightInsetPx = 14f.dpToPx()
-    private val maxWaveOffsetPx = 34f.dpToPx()
-    private val waveRadiusPx = 88f.dpToPx()
-    private val badgeRadiusPx = 23f.dpToPx()
-    private val badgeCenterFromRightPx = 82f.dpToPx()
-    private val railTouchSlopPx = 16f.dpToPx()
+    private val touchStripWidthPx = 44f.dpToPx()
+    private val restRightInsetPx = 15f.dpToPx()
+    private val maxWaveOffsetPx = 64f.dpToPx()
+    private val waveRadiusPx = 172f.dpToPx()
+    private val badgeRadiusPx = 22f.dpToPx()
+    private val badgeCenterFromRightPx = 112f.dpToPx()
+    private val railTouchSlopPx = 20f.dpToPx()
+    private val idealStepPx = 20.5f.dpToPx()
 
-    private val baseTextSizePx = spToPx(10.5f)
-    private val peakTextSizePx = spToPx(19f)
-    private val badgeTextSizePx = spToPx(23f)
+    private val baseTextSizePx = spToPx(12f)
+    private val peakTextSizePx = spToPx(14f)
+    private val badgeTextSizePx = spToPx(22f)
 
     private var primaryColor = Color.WHITE
-    private var inverseColor = Color.BLACK
-    private var shadowColor = 0x80000000.toInt()
     private var animationsDisabled = false
 
     private val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
+        textSize = baseTextSizePx
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private val activeLetterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
+        textSize = peakTextSizePx
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
 
@@ -86,15 +98,10 @@ class AlphabetWaveView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
-    private val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f.dpToPx()
-    }
-
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = badgeTextSizePx
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
 
     private val textBounds = Rect()
@@ -116,19 +123,18 @@ class AlphabetWaveView @JvmOverloads constructor(
 
     fun refreshThemeColors() {
         primaryColor = context.getColorFromAttr(R.attr.primaryColor)
-        inverseColor = context.getColorFromAttr(R.attr.primaryInverseColor)
-        shadowColor = context.getColorFromAttr(R.attr.primaryTextShadowColor)
         animationsDisabled = context.isSystemAnimationsDisabled()
 
+        // Fixed glyph sizes with zero blur shadow layers keep Skia's GPU glyph atlas 100% warm
+        // (eliminating per-frame shadow mask allocations and GL mtrack growth while scrubbing).
         letterPaint.color = primaryColor
-        letterPaint.setShadowLayer(2f.dpToPx(), 0f, 1f.dpToPx(), shadowColor)
-
+        letterPaint.textSize = baseTextSizePx
         activeLetterPaint.color = primaryColor
-        activeLetterPaint.setShadowLayer(3f.dpToPx(), 0f, 1f.dpToPx(), shadowColor)
+        activeLetterPaint.textSize = peakTextSizePx
 
-        badgeBgPaint.color = withAlpha(inverseColor, 224)
-        badgeStrokePaint.color = withAlpha(primaryColor, 48)
-        badgeTextPaint.color = primaryColor
+        // Niagara-style soft translucent circular disc without harsh outlines.
+        badgeBgPaint.color = withAlpha(primaryColor, 34)
+        badgeTextPaint.color = withAlpha(primaryColor, 220)
         invalidate()
     }
 
@@ -144,31 +150,45 @@ class AlphabetWaveView @JvmOverloads constructor(
         built.addAll(sectionLetters)
         entries = built
         if (selectedIndex >= entries.size) selectedIndex = -1
+        computeRailBounds()
+        updateGestureExclusion()
         invalidate()
+    }
+
+    private fun computeRailBounds() {
+        if (height <= 0) return
+        val maxBottom = height * 0.875f
+        val minTop = height * 0.16f
+        val desiredSpan = (entries.size.coerceAtLeast(1) * idealStepPx)
+            .coerceAtMost(maxBottom - minTop)
+        railBottom = maxBottom
+        railTop = (maxBottom - desiredSpan).coerceAtLeast(minTop)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Sit comfortably in the reachable vertical thumb band, clear of status bar & gesture pill.
-        railTop = h * 0.14f
-        railBottom = h * 0.88f
+        computeRailBounds()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && height > 0 && width > 0) {
-            // Respect Android's 200dp per-edge system gesture exclusion cap, centered on the thumb zone.
-            val capPx = 196.dpToPx()
-            val midY = ((railTop + railBottom) * 0.5f).toInt()
-            val half = (capPx / 2).coerceAtMost(height / 2)
-            exclusionRect.set(
-                (width - touchStripWidthPx.toInt()).coerceAtLeast(0),
-                (midY - half).coerceAtLeast(0),
-                width,
-                (midY + half).coerceAtMost(height),
-            )
-            ViewCompat.setSystemGestureExclusionRects(this, exclusionList)
-        }
+        computeRailBounds()
+        updateGestureExclusion()
+    }
+
+    private fun updateGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || height <= 0 || width <= 0) return
+        // Center Android's 200dp per-edge exclusion cap directly over the thumb-zone alphabet rail.
+        val capPx = 196.dpToPx()
+        val midY = ((railTop + railBottom) * 0.5f).toInt()
+        val half = (capPx / 2).coerceAtMost(height / 2)
+        exclusionRect.set(
+            (width - touchStripWidthPx.toInt()).coerceAtLeast(0),
+            (midY - half).coerceAtLeast(0),
+            width,
+            (midY + half).coerceAtMost(height),
+        )
+        ViewCompat.setSystemGestureExclusionRects(this, exclusionList)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -245,7 +265,6 @@ class AlphabetWaveView @JvmOverloads constructor(
         super.onDraw(canvas)
         if (entries.isEmpty() || height <= 0 || width <= 0) return
 
-        // Advance wave interpolation smoothly without allocating ValueAnimators.
         val now = SystemClock.uptimeMillis()
         val dt = ((now - lastFrameMs).coerceIn(1L, 50L)) / 1000f
         lastFrameMs = now
@@ -253,8 +272,8 @@ class AlphabetWaveView @JvmOverloads constructor(
         if (animationsDisabled) {
             activeFactor = target
             if (!isTouching) selectedIndex = -1
-        } else if (abs(activeFactor - target) > 0.005f) {
-            val rate = if (isTouching) 22f else 12f
+        } else if (abs(activeFactor - target) > 0.004f) {
+            val rate = if (isTouching) 20f else 11f
             val step = (dt * rate).coerceAtMost(1f)
             activeFactor += (target - activeFactor) * step
             postInvalidateOnAnimation()
@@ -263,9 +282,15 @@ class AlphabetWaveView @JvmOverloads constructor(
             if (!isTouching) selectedIndex = -1
         }
 
+        if (autoHideAtRest && activeFactor <= 0.004f) return
+
         val span = (railBottom - railTop).coerceAtLeast(1f)
         val itemHeight = span / entries.size.toFloat()
         val restCenterX = width - restRightInsetPx
+        val baseAlpha = if (autoHideAtRest) (220f * activeFactor).toInt() else 185
+
+        val baseBaselineOffset = -(letterPaint.ascent() + letterPaint.descent()) * 0.5f
+        val activeBaselineOffset = -(activeLetterPaint.ascent() + activeLetterPaint.descent()) * 0.5f
 
         for (i in entries.indices) {
             val ch = entries[i]
@@ -282,29 +307,23 @@ class AlphabetWaveView @JvmOverloads constructor(
 
             val isSelected = isTouching && i == selectedIndex
             val paint = if (isSelected) activeLetterPaint else letterPaint
-            paint.textSize = baseTextSizePx + (peakTextSizePx - baseTextSizePx) * waveFactor
-            paint.alpha = if (isSelected) 255 else (118 + (137 * waveFactor)).toInt().coerceIn(0, 255)
+            paint.alpha = if (isSelected) 255 else (baseAlpha + ((255 - baseAlpha) * waveFactor).toInt()).coerceIn(0, 255)
 
             val drawX = restCenterX - maxWaveOffsetPx * waveFactor
-            val label = ch.toString()
-            paint.getTextBounds(label, 0, 1, textBounds)
-            val baselineY = itemCenterY + textBounds.height() * 0.5f - textBounds.bottom
-            canvas.drawText(label, drawX, baselineY, paint)
+            val baselineY = itemCenterY + if (isSelected) activeBaselineOffset else baseBaselineOffset
+            canvas.drawText(ch.toString(), drawX, baselineY, paint)
         }
 
-        // Floating monochrome preview disc beside the thumb while scrubbing.
+        // Soft floating circular preview inside the concave wave arc.
         if (activeFactor > 0.05f && selectedIndex in entries.indices && touchY >= 0f) {
             val badgeX = (width - badgeCenterFromRightPx).coerceAtLeast(badgeRadiusPx + 8f)
             val badgeY = touchY.coerceIn(railTop, railBottom)
-            val scale = 0.84f + 0.16f * activeFactor
-            val r = badgeRadiusPx * scale
+            val r = badgeRadiusPx * (0.88f + 0.12f * activeFactor)
 
-            badgeBgPaint.alpha = (224 * activeFactor).toInt().coerceIn(0, 255)
-            badgeStrokePaint.alpha = (56 * activeFactor).toInt().coerceIn(0, 255)
-            badgeTextPaint.alpha = (255 * activeFactor).toInt().coerceIn(0, 255)
+            badgeBgPaint.alpha = (38 * activeFactor).toInt().coerceIn(0, 255)
+            badgeTextPaint.alpha = (230 * activeFactor).toInt().coerceIn(0, 255)
 
             canvas.drawCircle(badgeX, badgeY, r, badgeBgPaint)
-            canvas.drawCircle(badgeX, badgeY, r, badgeStrokePaint)
 
             val activeLabel = entries[selectedIndex].toString()
             badgeTextPaint.getTextBounds(activeLabel, 0, 1, textBounds)

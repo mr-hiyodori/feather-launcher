@@ -79,7 +79,7 @@ class Prefs(context: Context) {
         set(value) = prefs.edit { putBoolean(BOLD_FONT, value) }
 
     var fontFamily: String
-        get() = prefs.getString(FONT_FAMILY, Constants.Font.SANS_LIGHT) ?: Constants.Font.SANS_LIGHT
+        get() = prefs.getString(FONT_FAMILY, Constants.Font.SANS) ?: Constants.Font.SANS
         set(value) = prefs.edit { putString(FONT_FAMILY, value) }
 
     var iconPack: String

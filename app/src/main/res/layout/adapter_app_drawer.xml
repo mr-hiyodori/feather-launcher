@@ -11,25 +11,26 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="24dp"
-        android:paddingEnd="16dp">
+        android:paddingStart="28dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
 
         <ImageView
             android:id="@+id/appIcon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginEnd="16dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="20dp"
             android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/appTitle"
-            style="@style/TextLarge"
+            style="@style/TextAppLabel"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:paddingVertical="@dimen/app_padding_vertical"
             tools:text="Settings" />
 
         <ImageView
@@ -46,7 +47,7 @@
         android:id="@+id/appHideLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/drawerScrimColor"
+        android:background="?attr/settingsBgColor"
         android:clickable="true"
         android:focusable="true"
         android:gravity="end|center_vertical"
@@ -132,7 +133,7 @@
         android:id="@+id/renameLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/drawerScrimColor"
+        android:background="?attr/settingsBgColor"
         android:clickable="true"
         android:focusable="true"
         android:gravity="end|center_vertical"
@@ -141,10 +142,10 @@
 
         <androidx.appcompat.widget.AppCompatEditText
             android:id="@+id/etAppRename"
-            style="@style/TextLarge"
+            style="@style/TextAppLabel"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="20dp"
+            android:layout_marginStart="24dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:background="@null"
@@ -152,7 +153,7 @@
             android:inputType="textCapWords"
             android:maxLength="30"
             android:maxLines="1"
-            android:paddingVertical="@dimen/app_padding_vertical"
+            android:paddingVertical="10dp"
             android:textColorHint="?attr/primaryColorTrans50" />
 
         <TextView

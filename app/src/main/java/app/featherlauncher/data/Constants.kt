@@ -20,8 +20,9 @@ object Constants {
 
     object AlphabetBar {
         const val BOTH = 0        // Home + App Drawer (Niagara-style)
-        const val DRAWER_ONLY = 1 // App Drawer only
-        const val OFF = 2
+        const val AUTO_HIDE = 1   // Hidden at rest on Home; wave fans out on edge touch
+        const val DRAWER_ONLY = 2 // App Drawer only
+        const val OFF = 3
     }
 
     object Font {

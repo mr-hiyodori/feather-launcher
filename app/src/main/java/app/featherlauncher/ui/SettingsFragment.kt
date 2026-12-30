@@ -230,8 +230,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     private fun showAlphabetBarMenu(anchor: View) {
         anchor.showPopupMenu(configure = { menu ->
             menu.add(Menu.NONE, Constants.AlphabetBar.BOTH, 0, getString(R.string.alphabet_bar_both))
-            menu.add(Menu.NONE, Constants.AlphabetBar.DRAWER_ONLY, 1, getString(R.string.alphabet_bar_drawer_only))
-            menu.add(Menu.NONE, Constants.AlphabetBar.OFF, 2, getString(R.string.off))
+            menu.add(Menu.NONE, Constants.AlphabetBar.AUTO_HIDE, 1, getString(R.string.alphabet_bar_auto_hide))
+            menu.add(Menu.NONE, Constants.AlphabetBar.DRAWER_ONLY, 2, getString(R.string.alphabet_bar_drawer_only))
+            menu.add(Menu.NONE, Constants.AlphabetBar.OFF, 3, getString(R.string.off))
         }) { item ->
             prefs.alphabetBarMode = item.itemId
             populateAlphabetBar()
@@ -374,6 +375,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.alphabetBar.text = getString(
             when (prefs.alphabetBarMode) {
                 Constants.AlphabetBar.BOTH -> R.string.alphabet_bar_both
+                Constants.AlphabetBar.AUTO_HIDE -> R.string.alphabet_bar_auto_hide
                 Constants.AlphabetBar.DRAWER_ONLY -> R.string.alphabet_bar_drawer_only
                 else -> R.string.off
             }

@@ -12,5 +12,6 @@
     <attr name="dialogShadeColor" format="color" />
     <attr name="primaryShadeDarkColor" format="color" />
     <attr name="drawerScrimColor" format="color" />
+    <attr name="settingsBgColor" format="color" />
     <attr name="mainFontFamily" format="reference|string" />
 </resources>

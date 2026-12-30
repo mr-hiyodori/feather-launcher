@@ -133,6 +133,7 @@ class MainActivity : AppCompatActivity() {
         if (!isSystemAnimationsDisabled() && !isEinkDisplay()) {
             tx.setCustomAnimations(R.anim.fade_enter, R.anim.fade_exit, R.anim.fade_enter, R.anim.fade_exit)
         }
+        supportFragmentManager.findFragmentByTag(TAG_HOME)?.let { tx.hide(it) }
         tx.add(R.id.fragmentContainer, SettingsFragment(), TAG_SETTINGS)
             .addToBackStack(TAG_SETTINGS)
             .commit()
@@ -149,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         if (!isSystemAnimationsDisabled() && !isEinkDisplay()) {
             tx.setCustomAnimations(R.anim.fade_enter, R.anim.fade_exit, R.anim.fade_enter, R.anim.fade_exit)
         }
+        supportFragmentManager.fragments.lastOrNull { it.isVisible }?.let { tx.hide(it) }
         tx.add(R.id.fragmentContainer, fragment, TAG_PICKER)
             .addToBackStack(TAG_PICKER)
             .commit()

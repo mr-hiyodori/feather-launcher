@@ -36,9 +36,10 @@
         <item name="primaryShadeColor">@color/whiteInverseTrans10</item>
         <item name="primaryShadeDarkColor">@color/whiteInverseTrans25</item>
         <item name="drawerScrimColor">@color/drawerScrimDark</item>
+        <item name="settingsBgColor">@color/settingsBgDark</item>
         <item name="dialogShadeColor">@color/whiteInverseTrans80</item>
 
-        <item name="mainFontFamily">sans-serif-light</item>
+        <item name="mainFontFamily">sans-serif</item>
 
         <item name="popupMenuStyle">@style/OlPopupMenu</item>
         <item name="textAppearanceLargePopupMenu">@style/OlPopupMenuText</item>

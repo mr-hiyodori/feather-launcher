@@ -20,6 +20,7 @@ import app.featherlauncher.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,7 +90,7 @@ object Icons {
         return withContext(Dispatchers.IO) {
             cache.get(key)?.let { return@withContext it }
             val appContext = context.applicationContext
-            val targetPx = 36.dpToPx().coerceIn(48, 144)
+            val targetPx = 42.dpToPx().coerceIn(56, 168)
             val drawable = packIcon(appContext, pack, packageName, className)
                 ?: systemIcon(appContext, packageName, className, user)
             val bitmap = if (drawable != null) {
@@ -114,8 +115,11 @@ object Icons {
 
         prewarmJob?.cancel()
         prewarmJob = scope.launch(Dispatchers.IO) {
+            // Let first Home frame settle before touching PackageManager/ApkAssets.
+            delay(350L)
             if (pack.isNotEmpty()) appFilter(appContext, pack)
-            val targetPx = 36.dpToPx().coerceIn(48, 144)
+            val targetPx = 42.dpToPx().coerceIn(56, 168)
+            var warmed = 0
             for (item in apps) {
                 ensureActive()
                 val user = item.user ?: continue
@@ -131,6 +135,9 @@ object Icons {
                     monogram(appContext, item.appLabel, item.appPackage, targetPx)
                 }
                 cache.put(key, bitmap)
+                warmed++
+                // Pace tail pre-warming gently so large multi-split APKs don't spike mmap/CPU.
+                if (warmed > 18) delay(15L)
             }
         }
     }

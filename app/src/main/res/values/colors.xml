@@ -15,7 +15,8 @@
     <color name="whiteInverseTrans50">#80000000</color>
     <color name="whiteInverseTrans80">#CC050505</color>
     <color name="whiteInverseTrans90">#E6050505</color>
-    <color name="drawerScrimDark">#C8050505</color>
+    <color name="drawerScrimDark">#9E050505</color>
+    <color name="settingsBgDark">#F0050505</color>
 
     <!-- Black (Light theme foreground) -->
     <color name="black">#0D0D0D</color>
@@ -28,5 +29,6 @@
     <color name="blackInverseTrans50">#80FFFFFF</color>
     <color name="blackInverseTrans80">#CCFFFFFF</color>
     <color name="blackInverseTrans90">#E6FFFFFF</color>
-    <color name="drawerScrimLight">#D9FFFFFF</color>
+    <color name="drawerScrimLight">#BFffffff</color>
+    <color name="settingsBgLight">#F2FFFFFF</color>
 </resources>
