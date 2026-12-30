@@ -46,6 +46,11 @@ class Prefs(context: Context) {
         get() = prefs.getInt(DATE_TIME_VISIBILITY, Constants.DateTime.ON)
         set(value) = prefs.edit { putInt(DATE_TIME_VISIBILITY, value) }
 
+    /** Until chosen, the battery shows only when the status bar, which also has it, is hidden. */
+    var showBattery: Boolean
+        get() = prefs.getBoolean(SHOW_BATTERY, !showStatusBar)
+        set(value) = prefs.edit { putBoolean(SHOW_BATTERY, value) }
+
     var alphabetBarMode: Int
         get() = prefs.getInt(ALPHABET_BAR_MODE, Constants.AlphabetBar.BOTH)
         set(value) = prefs.edit { putInt(ALPHABET_BAR_MODE, value) }
@@ -295,6 +300,7 @@ class Prefs(context: Context) {
         private const val STATUS_BAR = "STATUS_BAR"
         private const val DATE_TIME_VISIBILITY = "DATE_TIME_VISIBILITY"
         private const val ALPHABET_BAR_MODE = "ALPHABET_BAR_MODE"
+        private const val SHOW_BATTERY = "SHOW_BATTERY"
         private const val SHOW_SECTION_HEADERS = "SHOW_SECTION_HEADERS"
         private const val HAPTIC_FEEDBACK = "HAPTIC_FEEDBACK"
         private const val SWIPE_LEFT_ENABLED = "SWIPE_LEFT_ENABLED"

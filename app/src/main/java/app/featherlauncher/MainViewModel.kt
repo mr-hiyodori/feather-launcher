@@ -17,6 +17,7 @@ import app.featherlauncher.data.Prefs
 import app.featherlauncher.data.shortcutIdentity
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.SingleLiveEvent
+import app.featherlauncher.helper.call
 import app.featherlauncher.helper.getPrivateSpaceApps
 import app.featherlauncher.helper.getPrivateSpaceUserHandle
 import app.featherlauncher.helper.isDefaultLauncher

@@ -1,6 +1,9 @@
 package app.featherlauncher.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.BatteryManager
 import android.os.Bundle
@@ -14,6 +17,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.widget.SearchView
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
@@ -30,6 +34,7 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentHomeBinding
+import app.featherlauncher.helper.call
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.expandNotificationDrawer
 import app.featherlauncher.helper.getUserHandleFromString
@@ -70,6 +75,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private var searchVisible = false
     private var isScrubbing = false
     private var indexOutdated = false
+    private var shownBattery: Int? = null
     private var indexedUsageVersion = 0
     private var drawerFlag = Constants.FLAG_LAUNCH_APP
     private var drawerCanRename = false
@@ -113,8 +119,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         updateAlphabetBarVisibility()
     }
 
+    /** Android sends this for temperature and voltage too, so redraw only when the percentage moved. */
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (_binding != null && prefs.showBattery && batteryPercent() != shownBattery) populateDateTime()
+        }
+    }
+
+    override fun onPause() {
+        requireContext().unregisterReceiver(batteryReceiver)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        ContextCompat.registerReceiver(
+            requireContext(),
+            batteryReceiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         viewModel.refreshDefaultLauncherStatus()
         applySettings()
     }
@@ -621,19 +645,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun populateDateTime() {
-        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
-        binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
-        binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
+        val showDate = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
+        shownBattery = if (prefs.showBattery) batteryPercent() else null
+        val battery = shownBattery
 
-        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        var dateText = dateFormat.format(Date())
-        if (!prefs.showStatusBar) {
-            val battery = (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            if (battery > 0) dateText = getString(R.string.day_battery, dateText, battery)
+        binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
+        binding.date.isVisible = showDate || battery != null
+        binding.dateTimeLayout.isVisible = binding.clock.isVisible || binding.date.isVisible
+
+        val date = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date()).replace(".,", ",")
+        binding.date.text = when {
+            battery == null -> date
+            showDate -> getString(R.string.day_battery, date, battery)
+            else -> getString(R.string.battery_percent, battery)
         }
-        binding.date.text = dateText.replace(".,", ",")
     }
+
+    private fun batteryPercent(): Int? =
+        (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            .takeIf { it in 0..100 }
 
     private fun populateHomeScreen() {
         if (_binding == null) return

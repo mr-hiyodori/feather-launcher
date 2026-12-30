@@ -23,9 +23,10 @@ class SingleLiveEvent<T> : MutableLiveData<T>() {
         pending.set(true)
         super.setValue(t)
     }
+}
 
-    @MainThread
-    fun call() {
-        value = null
-    }
+/** Sends a real value: Kotlin observers of a non-null type crash when they are handed null. */
+@MainThread
+fun SingleLiveEvent<Unit>.call() {
+    value = Unit
 }

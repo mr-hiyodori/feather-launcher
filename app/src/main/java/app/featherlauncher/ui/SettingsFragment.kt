@@ -18,6 +18,7 @@ import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.DialogTextSizeBinding
 import app.featherlauncher.databinding.FragmentSettingsBinding
+import app.featherlauncher.helper.call
 import app.featherlauncher.helper.FeatherDialog
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.createDialog
@@ -69,6 +70,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateAlignment()
         populateStatusBar()
         populateDateTime()
+        populateBattery()
         populateSwipeApps()
 
         initClickListeners()
@@ -83,6 +85,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
         homeAppsNum.setOnClickListener(this@SettingsFragment)
         dateTime.setOnClickListener(this@SettingsFragment)
+        battery.setOnClickListener(this@SettingsFragment)
         alignment.setOnClickListener(this@SettingsFragment)
         alignment.setOnLongClickListener(this@SettingsFragment)
 
@@ -125,6 +128,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
             R.id.homeAppsNum -> showHomeAppsNumMenu(view)
             R.id.dateTime -> showDateTimeMenu(view)
+            R.id.battery -> toggleBattery()
             R.id.alignment -> showAlignmentMenu(view)
 
             R.id.alphabetBar -> showAlphabetBarMenu(view)
@@ -204,6 +208,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         }
     }
 
+    private fun toggleBattery() {
+        prefs.showBattery = !prefs.showBattery
+        populateBattery()
+        viewModel.notifyToggleDateTime()
+    }
+
     private fun showAlignmentMenu(anchor: View) {
         anchor.showPopupMenu(R.menu.alignment) { item ->
             when (item.itemId) {
@@ -258,6 +268,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     private fun toggleStatusBar() {
         prefs.showStatusBar = !prefs.showStatusBar
         populateStatusBar()
+        populateBattery() // Its default follows the status bar.
     }
 
     private fun showAppThemeMenu(anchor: View, showSystem: Boolean) {
@@ -410,6 +421,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 else -> R.string.off
             }
         )
+    }
+
+    private fun populateBattery() {
+        binding.battery.text = getString(if (prefs.showBattery) R.string.on else R.string.off)
     }
 
     private fun populateAppThemeText() {
