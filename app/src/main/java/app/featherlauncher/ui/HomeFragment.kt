@@ -70,6 +70,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private var searchVisible = false
     private var isScrubbing = false
     private var indexOutdated = false
+    private var indexedUsageVersion = 0
     private var drawerFlag = Constants.FLAG_LAUNCH_APP
     private var drawerCanRename = false
 
@@ -116,6 +117,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         super.onResume()
         viewModel.refreshDefaultLauncherStatus()
         applySettings()
+    }
+
+    /** Re-sorts by usage while another app covers Home, so nothing moves in view and coming back stays fast. */
+    override fun onStop() {
+        super.onStop()
+        if (_binding != null && indexedUsageVersion != viewModel.usage.version) rebuildDrawerIndex()
     }
 
     /** Settings covers Home without pausing it, so coming back arrives here and not in onResume. */
@@ -496,7 +503,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             privateSpaceAvailable = currentPrivateAvailable,
             privateSpaceLocked = currentPrivateLocked,
             privateSpaceApps = currentPrivateApps,
+            scoreOf = viewModel.usage::scoreOf,
         )
+        indexedUsageVersion = viewModel.usage.version
         binding.alphabetWave.setLetters(currentIndex.letters)
         drawerAdapter.setIndexedList(currentIndex.items, binding.drawerSearch.query)
         updateAlphabetBarVisibility()

@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import app.featherlauncher.data.AppModel
+import app.featherlauncher.data.AppUsage
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.data.shortcutIdentity
@@ -21,6 +22,7 @@ import app.featherlauncher.helper.getPrivateSpaceUserHandle
 import app.featherlauncher.helper.isDefaultLauncher
 import app.featherlauncher.helper.isPackageInstalled
 import app.featherlauncher.helper.isPrivateSpaceLocked
+import app.featherlauncher.helper.isPrivateSpaceProfile
 import app.featherlauncher.helper.loadAllApps
 import app.featherlauncher.helper.logFailure
 import app.featherlauncher.helper.WallpaperTextWatcher
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withContext
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext: Context = application.applicationContext
     private val prefs = Prefs(appContext)
+    val usage = AppUsage(appContext)
 
     val appList = MutableLiveData<List<AppModel>>(emptyList())
     val hiddenApps = MutableLiveData<List<AppModel>>(emptyList())
@@ -325,6 +328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             launcher.startShortcut(shortcut, null, null)
+            usage.record(appModel)
         } catch (e: Exception) {
             logFailure("launchShortcut", e)
             appContext.showToast(R.string.unable_to_open_shortcut)
@@ -342,6 +346,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             launcher.startMainActivity(component, userHandle, null, null)
+            // Private Space use leaves no trace, and its apps are listed separately anyway.
+            if (!isPrivateSpaceProfile(appContext, userHandle)) {
+                usage.record(AppModel.App("", null, packageName, component.className, user = userHandle))
+            }
         } catch (e: Exception) {
             logFailure("launchApp", e)
             appContext.showToast(R.string.unable_to_open_app)

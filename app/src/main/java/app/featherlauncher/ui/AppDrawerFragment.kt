@@ -149,6 +149,7 @@ class AppDrawerFragment : BaseFragment() {
             currentIndex = AlphabetIndex.build(
                 apps = apps.orEmpty(),
                 includeSectionHeaders = prefs.showSectionHeaders,
+                scoreOf = viewModel.usage::scoreOf,
             )
             binding.alphabetWave.setLetters(currentIndex.letters)
             val showBar = prefs.alphabetBarMode != Constants.AlphabetBar.OFF && currentIndex.letters.isNotEmpty()

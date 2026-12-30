@@ -35,6 +35,7 @@ object AlphabetIndex {
         includeSectionHeaders: Boolean,
         labelOf: (T) -> String,
         createHeader: (Char) -> T,
+        scoreOf: (T) -> Float = { 0f },
     ): Indexed<T> {
         // Group instead of trusting the sort: collators put digits before A but other scripts after Z,
         // and both belong under '#'. Entries keep their sorted order inside each group.
@@ -45,7 +46,7 @@ object AlphabetIndex {
         for ((letter, group) in groups) {
             positions[letter] = items.size
             if (includeSectionHeaders) items.add(createHeader(letter))
-            items.addAll(group)
+            items.addAll(group.sortedByDescending(scoreOf)) // Stable, so equal scores stay alphabetical.
         }
         val letters = positions.keys.toList()
 
@@ -62,6 +63,7 @@ object AlphabetIndex {
         privateSpaceAvailable: Boolean = false,
         privateSpaceLocked: Boolean = true,
         privateSpaceApps: List<AppModel> = emptyList(),
+        scoreOf: (AppModel) -> Float = { 0f },
     ): Indexed<AppModel> {
         val filtered = apps.filter { it !is AppModel.SectionHeader && it !is AppModel.PrivateSpaceHeader }
         val base = indexSorted(
@@ -69,6 +71,7 @@ object AlphabetIndex {
             includeSectionHeaders = includeSectionHeaders,
             labelOf = { it.appLabel },
             createHeader = { AppModel.SectionHeader(it) },
+            scoreOf = scoreOf,
         )
         if (!privateSpaceAvailable) return base
 
