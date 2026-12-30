@@ -287,6 +287,24 @@ class Prefs(context: Context) {
     fun setAppRenameLabel(identifier: String, renameLabel: String) =
         prefs.edit { putString("RENAME_$identifier", renameLabel) }
 
+    fun exportBackup(): String = Backup.encode(prefs.all)
+
+    /** Replaces everything a backup covers in one step; what the file leaves out returns to its default. */
+    fun restoreBackup(settings: Map<String, Any>) {
+        prefs.edit(commit = true) {
+            prefs.all.keys.filter(Backup::covers).forEach(::remove)
+            for ((key, value) in settings) {
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    is Float -> putFloat(key, value)
+                    is String -> putString(key, value)
+                    is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+            }
+        }
+    }
+
     companion object {
         private val HOME_SLOTS = 1..8
         private const val PREFS_FILENAME = "app.featherlauncher"

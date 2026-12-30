@@ -3,6 +3,7 @@ package app.featherlauncher.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.graphics.Rect
 import android.os.UserHandle
 import android.text.Editable
 import android.text.TextWatcher
@@ -23,6 +24,8 @@ import app.featherlauncher.data.LabelSearch
 import app.featherlauncher.databinding.AdapterAppDrawerBinding
 import app.featherlauncher.databinding.AdapterPrivateSpaceHeaderBinding
 import app.featherlauncher.databinding.AdapterSectionHeaderBinding
+import app.featherlauncher.databinding.ItemShortcutBinding
+import app.featherlauncher.helper.AppShortcut
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.hideKeyboard
 import app.featherlauncher.helper.isSystemApp
@@ -43,6 +46,8 @@ class AppDrawerAdapter(
     private val appDeleteListener: (AppModel) -> Unit,
     private val appHideListener: (AppModel) -> Unit,
     private val appRenameListener: (AppModel, String) -> Unit,
+    private val shortcutLoader: suspend (AppModel.App) -> List<AppShortcut> = { emptyList() },
+    private val shortcutClickListener: (AppShortcut, AppModel.App) -> Unit = { _, _ -> },
     private val privateSpaceToggleListener: () -> Unit = {},
     private val privateSpaceSettingsListener: () -> Unit = {},
 ) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
@@ -143,6 +148,8 @@ class AppDrawerAdapter(
                     appInfoListener = appInfoListener,
                     appHideListener = appHideListener,
                     appRenameListener = appRenameListener,
+                    shortcutLoader = shortcutLoader,
+                    shortcutClickListener = shortcutClickListener,
                 )
             }
         }
@@ -208,15 +215,42 @@ class AppDrawerAdapter(
 
         private var iconJob: Job? = null
         private var boundIconKey: String? = null
+        private var shortcutJob: Job? = null
         private var activeTextWatcher: TextWatcher? = null
 
         fun closePanels() = with(binding) {
+            hideShortcuts()
             if (appHideLayout.isVisible || renameLayout.isVisible) {
                 appHideLayout.visibility = View.GONE
                 renameLayout.visibility = View.GONE
                 appTitle.visibility = View.VISIBLE
                 if (appIcon.visibility == View.INVISIBLE) appIcon.visibility = View.VISIBLE
             }
+        }
+
+        /** Lists the app's shortcuts under its open menu, and scrolls just enough to show them all. */
+        private fun showShortcuts(shortcuts: List<AppShortcut>, gravity: Int, onClick: (AppShortcut) -> Unit) {
+            val inflater = LayoutInflater.from(itemView.context)
+            for (shortcut in shortcuts) {
+                val row = ItemShortcutBinding.inflate(inflater, binding.shortcutLayout, true)
+                row.root.layoutDirection = binding.appRow.layoutDirection
+                if (gravity == Gravity.CENTER) row.root.gravity = Gravity.CENTER
+                row.shortcutLabel.textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+                row.shortcutLabel.text = shortcut.label
+                row.shortcutIcon.setImageDrawable(shortcut.icon)
+                row.root.setOnClickListener { onClick(shortcut) }
+            }
+            binding.shortcutLayout.isVisible = shortcuts.isNotEmpty()
+            itemView.post {
+                itemView.requestRectangleOnScreen(Rect(0, 0, itemView.width, itemView.height), false)
+            }
+        }
+
+        private fun hideShortcuts() {
+            shortcutJob?.cancel()
+            shortcutJob = null
+            binding.shortcutLayout.removeAllViews()
+            binding.shortcutLayout.visibility = View.GONE
         }
 
         fun cancelIconLoad() {
@@ -239,6 +273,8 @@ class AppDrawerAdapter(
             appInfoListener: (AppModel) -> Unit,
             appHideListener: (AppModel) -> Unit,
             appRenameListener: (AppModel, String) -> Unit,
+            shortcutLoader: suspend (AppModel.App) -> List<AppShortcut>,
+            shortcutClickListener: (AppShortcut, AppModel.App) -> Unit,
         ) = with(binding) {
             fun setRowContentVisible(visible: Boolean) {
                 appTitle.visibility = if (visible) View.VISIBLE else View.INVISIBLE
@@ -251,6 +287,7 @@ class AppDrawerAdapter(
 
             appHideLayout.visibility = View.GONE
             renameLayout.visibility = View.GONE
+            hideShortcuts()
             appTitle.visibility = View.VISIBLE
 
             appTitle.text = if (appModel.isNew) "${appModel.appLabel} •" else appModel.appLabel
@@ -305,6 +342,14 @@ class AppDrawerAdapter(
                     setRowContentVisible(false)
                     appHideLayout.visibility = View.VISIBLE
                     appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
+                    hideShortcuts()
+                    // While choosing an app for a slot, a shortcut would open something instead.
+                    if (appModel is AppModel.App && flag in setOf(Constants.FLAG_LAUNCH_APP, Constants.FLAG_HIDDEN_APPS)) {
+                        shortcutJob = iconScope.launch {
+                            val shortcuts = shortcutLoader(appModel)
+                            showShortcuts(shortcuts, appLabelGravity) { shortcutClickListener(it, appModel) }
+                        }
+                    }
                 }
                 true
             }
@@ -316,6 +361,7 @@ class AppDrawerAdapter(
                     etAppRename.setSelectAllOnFocus(true)
                     renameLayout.visibility = View.VISIBLE
                     appHideLayout.visibility = View.GONE
+                    hideShortcuts()
                     setRowContentVisible(false)
                     etAppRename.showKeyboard()
                     etAppRename.imeOptions = EditorInfo.IME_ACTION_DONE
@@ -347,6 +393,7 @@ class AppDrawerAdapter(
             appInfo.setOnClickListener { appInfoListener(appModel) }
             appDelete.setOnClickListener { appDeleteListener(appModel) }
             appMenuClose.setOnClickListener {
+                hideShortcuts()
                 appHideLayout.visibility = View.GONE
                 setRowContentVisible(true)
             }

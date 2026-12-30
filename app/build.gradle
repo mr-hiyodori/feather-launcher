@@ -18,8 +18,8 @@ android {
         applicationId "app.featherlauncher"
         minSdkVersion 24
         targetSdkVersion 36
-        versionCode 8
-        versionName System.getenv('VERSION_NAME') ?: "1.1.6"
+        versionCode 9
+        versionName System.getenv('VERSION_NAME') ?: "1.2.0"
 
         resourceConfigurations += ["en"]
     }
@@ -74,4 +74,5 @@ dependencies {
     implementation libs.lifecycle.runtime.ktx
 
     testImplementation libs.junit
+    testImplementation libs.json // Android has its own copy; plain unit tests do not.
 }

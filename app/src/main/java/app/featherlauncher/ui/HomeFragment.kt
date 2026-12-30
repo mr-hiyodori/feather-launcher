@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.text.Spannable
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -34,6 +35,7 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentHomeBinding
+import app.featherlauncher.helper.AppShortcuts
 import app.featherlauncher.helper.call
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.expandNotificationDrawer
@@ -48,9 +50,11 @@ import app.featherlauncher.helper.openCameraApp
 import app.featherlauncher.helper.openDialerApp
 import app.featherlauncher.helper.openSearch
 import app.featherlauncher.helper.showKeyboard
+import app.featherlauncher.helper.showPopupMenu
 import app.featherlauncher.helper.showStatusBar
 import app.featherlauncher.helper.showToast
 import app.featherlauncher.listener.SwipeTouchListener
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -313,6 +317,13 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             appDeleteListener = actions::delete,
             appHideListener = { appModel -> actions.setHidden(appModel, hidden = true) },
             appRenameListener = actions::rename,
+            shortcutLoader = { app ->
+                AppShortcuts.load(requireContext(), app.appPackage, app.activityClassName, app.user)
+            },
+            shortcutClickListener = { shortcut, app ->
+                viewModel.launchAppShortcut(shortcut, app)
+                collapseDrawer()
+            },
             privateSpaceToggleListener = { viewModel.togglePrivateSpaceLock() },
             privateSpaceSettingsListener = {
                 viewModel.openPrivateSpaceSettings()
@@ -629,12 +640,43 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
             else -> {
                 val slot = view.tag?.toString()?.toIntOrNull() ?: return false
-                if (slot in 1..8) {
-                    openDrawer(slot, rename = prefs.getAppName(slot).isNotEmpty())
-                }
+                if (slot in 1..8) showSlotMenu(view, slot)
             }
         }
         return true
+    }
+
+    /** Offers the app's shortcuts; an empty slot or an app without any goes straight to choosing an app. */
+    private fun showSlotMenu(anchor: View, slot: Int) {
+        val changeApp = { openDrawer(slot, rename = prefs.getAppName(slot).isNotEmpty()) }
+        val packageName = prefs.getAppPackage(slot)
+        if (packageName.isEmpty() || prefs.getIsShortcut(slot)) {
+            changeApp()
+            return
+        }
+        val app = AppModel.App(
+            appLabel = prefs.getAppName(slot),
+            key = null,
+            appPackage = packageName,
+            activityClassName = prefs.getAppActivityClassName(slot),
+            user = getUserHandleFromString(requireContext(), prefs.getAppUser(slot)),
+        )
+        viewLifecycleOwner.lifecycleScope.launch {
+            // Open away from the screen edge the names are aligned to.
+            val menuSide = if (prefs.homeAlignment == Gravity.END) Gravity.END else Gravity.START
+            val shortcuts = AppShortcuts.load(requireContext(), packageName, app.activityClassName, app.user)
+            when {
+                !isResumed || drawerOpen -> Unit // Something else opened while this was loading.
+                shortcuts.isEmpty() -> changeApp()
+                else -> anchor.showPopupMenu(gravity = menuSide, configure = { menu ->
+                    shortcuts.forEachIndexed { i, it -> menu.add(Menu.NONE, i, i, it.label).setIcon(it.icon) }
+                    menu.add(Menu.NONE, shortcuts.size, shortcuts.size, R.string.change_app).setIcon(R.drawable.ic_rename)
+                }) { item ->
+                    val shortcut = shortcuts.getOrNull(item.itemId)
+                    if (shortcut == null) changeApp() else viewModel.launchAppShortcut(shortcut, app)
+                }
+            }
+        }
     }
 
     private fun setHomeAlignment(horizontalGravity: Int = prefs.homeAlignment) {

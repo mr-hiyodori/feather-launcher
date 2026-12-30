@@ -15,6 +15,7 @@ import app.featherlauncher.data.AppUsage
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.data.shortcutIdentity
+import app.featherlauncher.helper.AppShortcut
 import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.SingleLiveEvent
 import app.featherlauncher.helper.call
@@ -336,6 +337,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Counts as a use of the app it belongs to. */
+    fun launchAppShortcut(shortcut: AppShortcut, appModel: AppModel.App) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        try {
+            appContext.getSystemService(LauncherApps::class.java).startShortcut(shortcut.info, null, null)
+            recordUse(appModel)
+        } catch (e: Exception) {
+            logFailure("launchAppShortcut", e)
+            appContext.showToast(R.string.unable_to_open_shortcut)
+        }
+    }
+
+    /** Private Space use leaves no trace, and its apps are listed separately anyway. */
+    private fun recordUse(appModel: AppModel.App) {
+        if (!isPrivateSpaceProfile(appContext, appModel.user)) usage.record(appModel)
+    }
+
     private fun launchApp(packageName: String, activityClassName: String?, userHandle: UserHandle) {
         try {
             val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
@@ -347,10 +365,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             launcher.startMainActivity(component, userHandle, null, null)
-            // Private Space use leaves no trace, and its apps are listed separately anyway.
-            if (!isPrivateSpaceProfile(appContext, userHandle)) {
-                usage.record(AppModel.App("", null, packageName, component.className, user = userHandle))
-            }
+            recordUse(AppModel.App("", null, packageName, component.className, user = userHandle))
         } catch (e: Exception) {
             logFailure("launchApp", e)
             appContext.showToast(R.string.unable_to_open_app)

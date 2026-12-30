@@ -108,6 +108,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         swipeRightApp.setOnClickListener(this@SettingsFragment)
         swipeLeftApp.setOnLongClickListener(this@SettingsFragment)
         swipeRightApp.setOnLongClickListener(this@SettingsFragment)
+
+        backupSave.setOnClickListener(this@SettingsFragment)
+        backupLoad.setOnClickListener(this@SettingsFragment)
     }
 
     private fun initObservers() {
@@ -145,6 +148,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.appIconsDrawer -> toggleDrawerIcons()
             R.id.iconPack -> showIconPackMenu(view)
 
+            R.id.backupSave -> (activity as? MainActivity)?.saveBackup()
+            R.id.backupLoad -> confirmLoadBackup()
+
             R.id.swipeLeftApp -> {
                 if (prefs.swipeLeftEnabled) (activity as? MainActivity)?.openAppPicker(Constants.FLAG_SET_SWIPE_LEFT_APP)
                 else requireContext().showToast(R.string.long_press_to_enable)
@@ -176,6 +182,16 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             }
         }
         return true
+    }
+
+    private fun confirmLoadBackup() {
+        dialog?.dismiss()
+        dialog = requireContext().createDialog(
+            title = R.string.backup_load,
+            action = R.string.backup_choose_file,
+            message = R.string.backup_load_message,
+            onAction = { (activity as? MainActivity)?.loadBackup() },
+        ).also { it.showRespectingStatusBar() }
     }
 
     private fun showHiddenApps() {

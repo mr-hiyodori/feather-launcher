@@ -14,23 +14,40 @@ import android.os.Build
 import android.os.Bundle
 import android.os.UserHandle
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+import android.net.Uri
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import app.featherlauncher.data.Backup
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.ActivityMainBinding
+import app.featherlauncher.helper.Icons
 import app.featherlauncher.helper.isDefaultLauncher
 import app.featherlauncher.helper.isEinkDisplay
 import app.featherlauncher.helper.isSystemAnimationsDisabled
+import app.featherlauncher.helper.isPackageInstalled
 import app.featherlauncher.helper.isTablet
+import app.featherlauncher.helper.logFailure
 import app.featherlauncher.helper.resetLauncherViaFakeActivity
 import app.featherlauncher.helper.showLauncherSelector
+import app.featherlauncher.helper.showToast
 import app.featherlauncher.ui.AppDrawerFragment
 import app.featherlauncher.ui.HomeFragment
 import app.featherlauncher.ui.SettingsFragment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -41,6 +58,14 @@ class MainActivity : AppCompatActivity() {
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var createdNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var themeChangePending = false
+
+    // Registered here and not in Settings, which closes as soon as the file picker covers Feather.
+    private val saveBackupTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        if (it != null) writeBackup(it)
+    }
+    private val loadBackupFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        if (it != null) readBackup(it)
+    }
 
     override fun attachBaseContext(context: Context) {
         // Override only the text size. A full copy would freeze the light/dark mode of this moment.
@@ -154,6 +179,80 @@ class MainActivity : AppCompatActivity() {
         tx.add(R.id.fragmentContainer, fragment, TAG_PICKER)
             .addToBackStack(TAG_PICKER)
             .commit()
+    }
+
+    fun saveBackup() {
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        launchFilePicker { saveBackupTo.launch("feather-backup-$date.json") }
+    }
+
+    // Some file apps do not know .json files, so show every file and check the content instead.
+    fun loadBackup() = launchFilePicker { loadBackupFrom.launch(arrayOf("*/*")) }
+
+    private fun launchFilePicker(launch: () -> Unit) {
+        try {
+            launch()
+        } catch (e: Exception) {
+            logFailure("launchFilePicker", e)
+            showToast(R.string.unable_to_open_app)
+        }
+    }
+
+    private fun writeBackup(uri: Uri) {
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    // "wt" also shortens a longer file that is being overwritten.
+                    val stream = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+                    stream.use { it.write(prefs.exportBackup().toByteArray()) }
+                    true
+                } catch (e: Exception) {
+                    logFailure("writeBackup", e)
+                    false
+                }
+            }
+            showToast(if (saved) R.string.backup_saved else R.string.backup_save_failed)
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
+        lifecycleScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                try {
+                    val stream = contentResolver.openInputStream(uri) ?: throw IOException("no stream")
+                    stream.use { readLimited(it) }
+                } catch (e: Exception) {
+                    logFailure("readBackup", e)
+                    null
+                }
+            }
+            if (content == null) {
+                showToast(R.string.backup_load_failed)
+                return@launch
+            }
+            val settings = Backup.decode(content)
+            if (settings == null) {
+                showToast(R.string.backup_not_feather)
+                return@launch
+            }
+            prefs.restoreBackup(Backup.fitToPhone(settings) { isPackageInstalled(it) })
+            Icons.clearCache()
+            viewModel.reloadApps()
+            showToast(R.string.backup_loaded)
+            setAppTheme(prefs.appTheme) // Restarts the screen, which applies everything else too.
+        }
+    }
+
+    /** Null when the file is far too big to be a backup. */
+    private fun readLimited(stream: InputStream): String? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) return out.toString("UTF-8")
+            out.write(buffer, 0, count)
+            if (out.size() > Backup.MAX_BYTES) return null
+        }
     }
 
     override fun onResume() {

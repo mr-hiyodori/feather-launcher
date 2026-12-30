@@ -18,6 +18,7 @@ import app.featherlauncher.data.AppModel
 import app.featherlauncher.data.Constants
 import app.featherlauncher.data.Prefs
 import app.featherlauncher.databinding.FragmentAppDrawerBinding
+import app.featherlauncher.helper.AppShortcuts
 import app.featherlauncher.helper.dpToPx
 import app.featherlauncher.helper.hideKeyboard
 import app.featherlauncher.helper.isEinkDisplay
@@ -88,6 +89,13 @@ class AppDrawerFragment : BaseFragment() {
                 if (showingHidden && noneHidden) parentFragmentManager.popBackStack()
             },
             appRenameListener = actions::rename,
+            shortcutLoader = { app ->
+                AppShortcuts.load(requireContext(), app.appPackage, app.activityClassName, app.user)
+            },
+            shortcutClickListener = { shortcut, app ->
+                viewModel.launchAppShortcut(shortcut, app)
+                parentFragmentManager.popBackStack()
+            },
         )
 
         linearLayoutManager = LinearLayoutManager(requireContext()).apply {

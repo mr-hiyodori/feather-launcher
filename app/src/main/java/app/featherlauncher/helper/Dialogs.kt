@@ -18,12 +18,14 @@ import app.featherlauncher.databinding.DialogBaseBinding
 
 fun View.showPopupMenu(
     @MenuRes menuRes: Int = 0,
+    gravity: Int = Gravity.END,
     configure: (Menu) -> Unit = {},
     onItemClick: (MenuItem) -> Unit,
 ): PopupMenu {
-    val popup = PopupMenu(context, this, Gravity.END)
+    val popup = PopupMenu(context, this, gravity)
     if (menuRes != 0) popup.menuInflater.inflate(menuRes, popup.menu)
     configure(popup.menu)
+    popup.setForceShowIcon((0 until popup.menu.size()).any { popup.menu.getItem(it).icon != null })
     popup.setOnMenuItemClickListener { item ->
         onItemClick(item)
         true
